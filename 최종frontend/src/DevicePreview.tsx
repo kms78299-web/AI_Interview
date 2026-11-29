@@ -19,7 +19,7 @@ export function CameraPreview({ stream, onDimensions }: { stream: MediaStream | 
   }, [stream])
 
   return <>
-    <video ref={videoRef} className="live-camera-preview" autoPlay muted playsInline onLoadedMetadata={(event) => onDimensions?.(event.currentTarget.videoWidth, event.currentTarget.videoHeight)} aria-label="실시간 카메라 미리보기" />
+    <video ref={videoRef} className="live-camera-preview" autoPlay muted playsInline onResize={(event) => onDimensions?.(event.currentTarget.videoWidth, event.currentTarget.videoHeight)} aria-label="실시간 카메라 미리보기" />
     {playError && <button className="preview-play-button" type="button" onClick={() => {
       videoRef.current?.play().then(() => setPlayError(false)).catch(() => setPlayError(true))
     }}>카메라 미리보기 재생</button>}

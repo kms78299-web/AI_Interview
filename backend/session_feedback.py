@@ -1,6 +1,7 @@
 """Validate session coaching and resolve model-owned evidence to local recordings."""
 import copy
 import math
+import re
 
 
 def obj(properties):
@@ -22,12 +23,15 @@ REF = obj({"question_id": STRING, "segment_id": STRING})
 ITEM = obj({"modality": enum("audio", "video", "multimodal"), "feedback": STRING,
             "suggestion": NULLABLE_STRING, "scope": enum("single_answer", "multiple_answers"),
             "related_question_ids": array(STRING), "evidence": array(REF, maxItems=2)})
+CORRECTION = obj({"kind": enum("grammar", "expression", "review"), "original": STRING,
+                  "replacement": NULLABLE_STRING, "reason": STRING})
 ANSWER = obj({"question_id": STRING, "status": enum("evaluated", "insufficient_data"),
               "content_band": BAND, "coaching_feedback": STRING,
               "relevance": obj({"rating": enum("적절", "부분적", "부적절", "평가불가"), "reason": STRING}),
               "specificity": STRING,
               "accuracy": obj({"status": enum("supported", "contradicted", "unverified"), "reason": STRING}),
-              "strength": NULLABLE_STRING, "improvement": NULLABLE_STRING})
+              "strength": NULLABLE_STRING, "improvement": NULLABLE_STRING,
+              "corrections": array(CORRECTION, maxItems=3)})
 SESSION_SCHEMA = obj({"status": enum("ready", "partial", "insufficient_data"), "overall_band": BAND,
                       "band_reason": STRING, "summary": STRING,
                       "answer_feedback": array(ANSWER, minItems=5, maxItems=5),
@@ -47,7 +51,7 @@ def validate_shape(value, schema):
     if kind == "object":
         if not isinstance(value, dict) or any(k not in value for k in schema["required"]):
             raise ValueError("세션 피드백 필드가 누락됐습니다.")
-        return {k: validate_shape(value[k], s) for k, s in schema["properties"].items()}
+        return {k: validate_shape(value[k], s) for k, s in schema["properties"].items() if k in value}
     if kind == "array":
         if not isinstance(value, list) or not schema.get("minItems", 0) <= len(value) <= schema.get("maxItems", 1000):
             raise ValueError("피드백 목록 개수가 올바르지 않습니다.")
@@ -58,7 +62,11 @@ def validate_shape(value, schema):
 
 
 def validate_session_feedback(value):
-    report = validate_shape(value, SESSION_SCHEMA)
+    # Older saved analyses and model responses can lack the optional coaching details.
+    compatible_answer = {**ANSWER, "required": [k for k in ANSWER["required"] if k != "corrections"]}
+    compatible_schema = obj({**SESSION_SCHEMA["properties"],
+                             "answer_feedback": array(compatible_answer, minItems=5, maxItems=5)})
+    report = validate_shape(value, compatible_schema)
     expected = {f"Q{i}" for i in range(1, 6)}
     answers = report["answer_feedback"]
     if {a["question_id"] for a in answers} != expected:
@@ -167,6 +175,31 @@ def normalize_feedback(raw, result, answers):
             item["evidence"] = valid
             item["related_question_ids"] = [ids[q] for q in item["related_question_ids"]]
     by_id = {a["question_id"]: a for a in report["answer_feedback"]}
+    for i, video in enumerate(result["videos"], 1):
+        answer = by_id[f"Q{i}"]
+        if "corrections" not in answer:
+            continue
+        transcript = video.get("transcript", "")
+        kept = []
+        for correction in answer["corrections"]:
+            original = correction["original"].strip()
+            replacement = (correction["replacement"] or "").strip()
+            pattern = rf"(?<![\w']){re.escape(original)}(?![\w'])"
+            if (not original or not correction["reason"].strip()
+                    or len(re.findall(pattern, transcript)) != 1
+                    or (correction["kind"] != "review" and (not replacement or replacement == original))):
+                continue
+            entry = {**correction, "original": original,
+                     "replacement": None if correction["kind"] == "review" else replacement}
+            if entry["kind"] == "review":
+                segment_pattern = rf"(?<![\w']){re.escape(' '.join(original.split()))}(?![\w'])"
+                matches = [s for s in video.get("segments") or []
+                           if re.search(segment_pattern, " ".join(s["text"].split()), re.IGNORECASE)]
+                duration = answers[i - 1].get("duration_seconds")
+                if len(matches) == 1 and (not finite(duration) or matches[0]["start"] < duration):
+                    entry["start"] = matches[0]["start"]
+            kept.append(entry)
+        answer["corrections"] = kept
     report["answer_feedback"] = [dict(by_id[q], question_id=local) for q, local in ids.items()]
     report.update(schema_version="1.0", session_id=result["session_id"], is_dummy=False,
                   evidence_segments=list(clips.values()))
