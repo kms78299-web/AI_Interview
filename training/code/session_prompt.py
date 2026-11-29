@@ -13,12 +13,13 @@ from extract_stats import NO_PERCENTILE, STAT_LABELS, _clock, to_percentile
 
 SESSION_OUTPUT_EXAMPLE = {
     "status": "ready | partial | insufficient_data 중 하나",
-    "overall_band": "상 | 중 | 하 | null",
+    "overall_band": "상 | 중 | 하 | null (질문별 content_band 개수로 정함)",
     "band_reason": "세션 전체 등급의 이유",
     "summary": "전체 요약 2~3문장",
     "answer_feedback": [
         {"question_id": "Q1", "status": "evaluated | insufficient_data",
-         "content_band": "상 | 중 | 하 | null",
+         "checks": {"answers_question": "true | false", "specific_evidence": "true | false", "clear_structure": "true | false"},
+         "content_band": "상 | 중 | 하 | null (checks로 정함)",
          "coaching_feedback": "좋았던 점을 짚고, 답변을 어떻게 재구성하거나 구체화할지 이어 쓰는 한 문단",
          "relevance": {"rating": "적절 | 부분적 | 부적절 | 평가불가", "reason": "..."},
          "specificity": "구체성 설명",
@@ -33,6 +34,12 @@ SESSION_OUTPUT_EXAMPLE = {
         "improvements": [{"modality": "audio | video", "feedback": "...", "suggestion": "구체적인 개선 방법",
                           "scope": "single_answer | multiple_answers", "related_question_ids": ["Q2", "Q4"],
                           "evidence": [{"question_id": "Q2", "segment_id": "S3"}]}]
+    },
+    "language_feedback": {
+        "summary": "영어 표현 전반에 대한 한두 문장 (고칠 것이 없으면 그렇게 쓴다)",
+        "corrections": [{"question_id": "Q1", "segment_id": "S2", "original": "대본에 있는 그대로의 구절",
+                         "suggested": "고친 표현", "type": "grammar | word_choice | expression",
+                         "explanation": "왜 고치는지 한 줄"}]
     },
     "limitations": ["자료 누락, 측정 한계 등"],
 }
@@ -94,7 +101,7 @@ def build_session_prompt(result, questions=None, reference=None, model_info="ful
         qid, lines, segments = _answer_block(k, video, None if questions is None else questions[k])
         ids.append(qid)
         stat_lines = _stat_lines(video.get("stats"), reference)
-        blocks += lines + (["[측정값] (RecruitView 참가자 대비 백분위, 100에 가까울수록 값이 큰 편이며 좋고 나쁨이 아님)"] + stat_lines if stat_lines else
+        blocks += lines + (["[측정값] (면접 연습 데이터 참가자 대비 백분위, 100에 가까울수록 값이 큰 편이며 좋고 나쁨이 아님)"] + stat_lines if stat_lines else
                            ["[측정값] 없음 (음성·영상은 평가하지 않음)"]) + [""]
         for g in segments:
             if g.get("markers"):
@@ -125,8 +132,11 @@ def build_session_prompt(result, questions=None, reference=None, model_info="ful
         "이 금지는 평가뿐 아니라 coaching_feedback, suggestion 같은 조언 문장에도 적용한다('자신감 있게', '당황하지 않고' 같은 표현도 쓰지 않는다). "
         "답변의 성격은 대본에 있는 그대로 묘사한다(예: '질문을 이해하지 못했다고 답함'. '답변을 거부함', '준비하지 못함'처럼 대본에 없는 의도나 상태로 바꾸지 않는다).",
         "2. answer_feedback는 위 답변 순서대로 정확히 " + f"{len(ids)}개({', '.join(ids)})를 쓴다. "
-        "content_band(상/중/하)는 그 답변의 텍스트 내용만 본다: 상=질문에 직접 답하고 구체적 근거와 구성이 충분함 / "
-        "중=대체로 답하지만 근거나 설명 보완이 필요함 / 하=질문 핵심에 충분히 답하지 못하거나 핵심 설명이 크게 부족함. "
+        "내용은 그 답변의 텍스트만 보고 checks 세 개를 true/false로 판단한다(정도가 아니라 있는지 없는지를 본다): "
+        "answers_question=질문이 요구한 것(예: 약점을 물으면 약점, 협업 사례를 물으면 협업 사례)을 실제로 말했다 / "
+        "specific_evidence=실제 상황·행동·결과 중 두 가지 이상, 또는 고유한 이름·수치·사건 같은 구체적 근거가 있다(일반적인 다짐, 성격 형용사 나열은 아님) / "
+        "clear_structure=핵심 답 → 근거나 예시 → 마무리(배운 점, 연결)의 흐름이 보인다. "
+        "content_band는 checks로만 정한다: 세 개 모두 true면 상, answers_question이 false면 하, 나머지는 중. "
         + ("음성·영상이나 예측 모델 인상은 반영하지 않는다. " if model_info == "full" else "음성·영상은 반영하지 않는다. ") +
         "coaching_feedback는 좋았던 점을 짚고 답변을 어떻게 재구성하거나 구체화할지 "
         "자연스럽게 이어 쓴 한 문단이다(제목을 붙여 나열하지 않는다). relevance는 질문에 직접 답했는지(적절/부분적/부적절, 대본이 비면 평가불가), "
@@ -140,8 +150,9 @@ def build_session_prompt(result, questions=None, reference=None, model_info="ful
         "좋은 점은 [좋은 점 장면 후보]에 적힌 측정값이 일반적인 말하기 기준(말 속도 분당 100~180단어, 2초 이상 멈춤 없음)을 충족한 사실로만, 값을 들어 쓴다. "
         "음량, 음높이, 목소리·발성, 시선·정면 응시, 표정, 눈 깜빡임은 좋은 점의 근거로도 쓰지 않는다. "
         "군더더기 말이 없다는 것도 좋은 점으로 쓰지 않는다(음성 인식이 um, uh 같은 말을 빠뜨릴 수 있다). 근거가 없으면 strengths는 빈 배열로 둔다.",
-        "4. overall_band(세션 전체 상/중/하): 상=대부분의 답변이 질문에 직접 답하고 구체적이며 전달에 큰 방해가 적음 / "
-        "중=대체로 답하지만 구체성이나 전달에 보완할 점이 있음 / 하=여러 답변에서 질문에 충분히 답하지 못했거나 전달에 큰 보완이 필요함. "
+        "4. overall_band(세션 전체 상/중/하)는 평가된 답변(status=evaluated)의 content_band 개수로만 정한다: "
+        "상이 절반 이상이고 하가 없으면 상, 하가 절반 이상이면 하, 나머지는 중. 음성·영상은 등급에 넣지 않고 delivery_feedback에서만 다룬다. "
+        "band_reason에는 개수(예: 상 2, 중 3, 하 0)와 가장 크게 작용한 답변을 쓴다. "
         "status: 모든 답변이 evaluated면 ready, 일부가 insufficient_data면 partial, 전부면 insufficient_data(overall_band=null). "
         "partial이면 평가된 답변만 근거로 판단하고 band_reason에 평가에서 뺀 답변을 밝힌다. insufficient_data 답변을 '답하지 못한 답변'으로 세지 않는다. 짧은 답변, 한 번의 시선 이탈, 목소리 특성 하나만으로 하를 주지 않는다. "
         + ("예측 모델의 인상을 등급으로 옮기지 않는다." if model_info == "full" else ""),
@@ -149,15 +160,25 @@ def build_session_prompt(result, questions=None, reference=None, model_info="ful
         "위 대본에 있는 (question_id, segment_id)만 쓰고 시간은 쓰지 않는다. 개선점 장면은 구간별 측정 관찰에 걸린 구간을 우선 고르고, "
         "좋은 점 장면은 [좋은 점 장면 후보]에 있는 구간에서만, 측정값이 뒷받침할 때 고른다. 후보가 없거나 근거 장면이 없으면 빈 배열로 둔다.",
         "6. 구간 정보가 없는 답변은 장면을 인용할 수 없다. 장면 없이 피드백만 쓴다.",
-        "7. 측정값 해석 기준 (RecruitView 평가자 라벨과의 관계를 답변 길이 영향을 빼고 분석한 결과): "
+        "7. 측정값 해석 기준 (면접 평가 데이터에서 평가자 판단과의 관계를 답변 길이 영향을 빼고 분석한 결과): "
         "(a) 어떤 측정값도 같은 사람의 답변끼리는 평가와 관계가 없었다. 측정값으로 답변 사이의 우열을 판단하지 않는다. "
         "(b) 평가와 관계가 없어 좋고 나쁨의 근거로 쓰지 않는 값: 침묵 비율, 시선 이탈·흔들림, 머리 움직임, 고개 기울기, 얼굴 인식 비율, 어휘 다양성, 답변 길이. "
         "시선은 면접 태도에 대한 일반적인 조언으로만 쓴다. "
         "(c) 사람 단위로 약한 경향은 있지만 목소리·습관 같은 개인차와 마이크·조명 같은 녹화 환경 영향이 커서 좋고 나쁨을 단정하지 않는 값: "
         "평균 음량, 음량 변동, 음높이, 눈 깜빡임, 입 모양 변화. 단독 근거로 쓰지 않고, 바꾸라고 조언하지 않는다(소리가 너무 작아 들리지 않는 등 명백한 경우만 예외). "
         "(d) 말 속도, 긴 멈춤, 군더더기 말은 평가자 데이터의 근거가 아니라 일반적인 말하기 기준으로 [구간별 측정 관찰]에 걸린 경우에만 지적한다. "
-        "(e) 백분위는 RecruitView 참가자 대비 위치일 뿐 좋고 나쁨이 아니다. 측정값 하나, 장면 하나만으로 결론 내지 않는다.",
-        "8. 한국어, 친근하지만 단정적이지 않은 말투. JSON 객체 하나만 출력한다(설명 문장, 코드블록 표시 없이).",
+        "(e) 백분위는 참가자 대비 위치일 뿐 좋고 나쁨이 아니다. 측정값 하나, 장면 하나만으로 결론 내지 않는다.",
+        "8. language_feedback(영어 표현): 대본에서 명확한 문법 오류(grammar), 어색한 단어 선택(word_choice), 면접에 더 알맞은 표현(expression)을 최대 5개 고른다. "
+        "original은 대본에 있는 구절을 글자 그대로 옮기고(대소문자·문장부호 포함, 짧게), segment_id는 그 구절이 있는 구간이다(구간 정보가 없는 답변은 null). "
+        "suggested는 고친 표현, explanation은 한국어 한 줄. 의미가 같은 문체 차이, 구어체에서 자연스러운 표현은 고치지 않는다. "
+        "대본은 음성 인식 결과다. [구간별 측정 관찰]에서 '음성 인식 신뢰도가 낮음'인 구간과, 앞뒤가 안 맞는 단어·같은 말의 반복·잘린 문장처럼 "
+        "인식 오류로 보이는 부분은 문법을 고치지 않는다(지원자가 실제로 그렇게 말했는지 알 수 없다). "
+        "대신 이런 구간이 있으면 delivery_feedback의 개선점(modality=audio)에 '음성 인식이 잘 되지 않은 구간'으로 쓰고, "
+        "원인을 단정하지 않는다(발음, 작은 목소리, 빠른 말 속도, 마이크나 주변 소음 중 무엇인지 알 수 없다). "
+        "'발음이 나쁘다'고 쓰지 말고, suggestion에는 또박또박 천천히 말하기, 마이크와의 거리, 조용한 환경 같은 확인 방법을 쓴다. "
+        "영어 표현은 content_band와 overall_band에 반영하지 않는다. 고칠 것이 없으면 corrections는 빈 배열로 둔다.",
+        "9. 한국어, 친근하지만 단정적이지 않은 말투. 피드백 문장에 데이터셋 이름(RecruitView)이나 백분위 숫자를 쓰지 않는다. "
+        "JSON 객체 하나만 출력한다(설명 문장, 코드블록 표시 없이).",
     ]
     return "\n".join([
         f"당신은 영어 면접 연습 피드백을 쓰는 코치입니다. 아래는 한 지원자가 질문 {len(ids)}개에 답한 영상의 대본과 자동 측정값입니다. "
@@ -173,6 +194,65 @@ def build_session_prompt(result, questions=None, reference=None, model_info="ful
         "[출력 형식]",
         json.dumps(SESSION_OUTPUT_EXAMPLE, ensure_ascii=False, indent=2),
     ])
+
+
+BAND_ORDER = ("하", "중", "상")
+
+
+def band_from_checks(checks):
+    """규칙 2: 세 개 모두 true면 상, answers_question이 false면 하, 나머지 중. checks가 없거나 불완전하면 None."""
+    if not isinstance(checks, dict) or any(not isinstance(checks.get(k), bool)
+                                           for k in ("answers_question", "specific_evidence", "clear_structure")):
+        return None
+    if not checks["answers_question"]:
+        return "하"
+    return "상" if checks["specific_evidence"] and checks["clear_structure"] else "중"
+
+
+def session_band_from_answers(answer_feedback):
+    """규칙 4: 평가된 답변의 content_band 개수 -> 세션 등급 (평가된 답변이 없으면 None)."""
+    bands = [a.get("content_band") for a in answer_feedback or [] if isinstance(a, dict) and a.get("status") == "evaluated"]
+    bands = [b for b in bands if b in BAND_ORDER]
+    if not bands:
+        return None
+    if bands.count("상") * 2 >= len(bands) and "하" not in bands:
+        return "상"
+    return "하" if bands.count("하") * 2 >= len(bands) else "중"
+
+
+def _norm(text):
+    return " ".join(str(text or "").lower().split())
+
+
+def check_language_feedback(feedback, result, lead_sec=1.0):
+    """language_feedback.corrections 검증: original이 그 답변(구간이 있으면 그 구간)의 대본에 실제로 있는 것만 남기고 재생 시간을 붙인다.
+    LLM이 대본에 없는 문장을 지어내 '고친' 경우를 거른다. -> {"summary", "corrections": [... + start, end, play_start], "dropped": [...]}"""
+    lf = (feedback or {}).get("language_feedback") or {}
+    videos = result["videos"]
+    out = {"summary": lf.get("summary"), "corrections": [], "dropped": []}
+    for c in lf.get("corrections") or []:
+        if not isinstance(c, dict):
+            continue
+        qid = str(c.get("question_id") or "")
+        k = int(qid[1:]) - 1 if qid[:1] == "Q" and qid[1:].isdigit() else -1
+        if not 0 <= k < len(videos) or not _norm(c.get("original")):
+            out["dropped"].append({**c, "reason": "question_id 또는 original 없음"})
+            continue
+        segs = {g["id"]: g for g in videos[k].get("segments") or []}
+        g = segs.get(c.get("segment_id"))
+        if g is not None and _norm(c["original"]) in _norm(g["text"]):
+            out["corrections"].append({**c, "start": g["start"], "end": g["end"], "play_start": max(0.0, g["start"] - lead_sec)})
+            continue
+        # 구간 ID가 틀렸거나 없으면 답변 전체 대본에서 찾고, 찾은 구간으로 시간을 붙인다
+        hit = next((x for x in segs.values() if _norm(c["original"]) in _norm(x["text"])), None)
+        if hit is not None:
+            out["corrections"].append({**c, "segment_id": hit["id"], "start": hit["start"], "end": hit["end"],
+                                       "play_start": max(0.0, hit["start"] - lead_sec)})
+        elif _norm(c["original"]) in _norm(videos[k].get("transcript")):
+            out["corrections"].append({**c, "segment_id": None, "start": None, "end": None, "play_start": None})
+        else:
+            out["dropped"].append({**c, "reason": "original이 대본에 없음"})
+    return out
 
 
 def resolve_evidence(feedback, result, lead_sec=1.0):

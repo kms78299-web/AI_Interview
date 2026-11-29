@@ -7,6 +7,8 @@
   long_pause    침묵이 LONG_PAUSE_SEC 이상 (직전 문장과의 공백 포함. 첫 문장 앞, 질문 직후 생각하는 시간은 세지 않음)
   pace_slow/pace_fast  구간 말 속도가 WPM_SLOW 미만 / WPM_FAST 초과 (PACE_MIN_SEC 이상 구간만)
   fillers       군더더기 말(um, uh 등)이 FILLER_MIN회 이상
+  low_asr_confidence  Whisper 인식 신뢰도가 낮음: 평균 로그확률 < ASR_LOGPROB_MIN 또는 압축률 > ASR_COMPRESSION_MAX
+                (Whisper가 자체적으로 다시 인식할지 판단할 때 쓰는 기본값과 같다. 이 구간의 대본은 실제 말과 다를 수 있다)
 """
 
 import re
@@ -22,6 +24,7 @@ FACE_MISSING_MIN_SEC = 1.0
 LONG_PAUSE_SEC = 2.0
 WPM_SLOW, WPM_FAST, PACE_MIN_SEC = 100, 180, 3.0
 FILLER_MIN = 2
+ASR_LOGPROB_MIN, ASR_COMPRESSION_MAX = -1.0, 2.4
 
 _WORD_RE = re.compile(r"[A-Za-z가-힣']+")
 _FILLER_RE = re.compile(r"\b(" + "|".join(re.escape(w) for w in FILLER_WORDS) + r")\b", re.IGNORECASE)
@@ -29,21 +32,40 @@ _FILLER_RE = re.compile(r"\b(" + "|".join(re.escape(w) for w in FILLER_WORDS) + 
 
 def merge_whisper_segments(raw_segments, min_sec=MIN_SEGMENT_SEC):
     """Whisper segments -> [{"id": "S1", "start", "end", "text"}]. min_sec보다 짧은 문장은 앞 문장에 붙인다(첫 문장은 뒤에)."""
-    segs = [{"start": float(s["start"]), "end": float(s["end"]), "text": s["text"].strip()}
+    def part(s):  # Whisper 인식 신뢰도: 합칠 때 로그확률은 길이 가중 평균, 압축률은 최댓값
+        dur = max(float(s["end"]) - float(s["start"]), 1e-3)
+        lp, cr = s.get("avg_logprob"), s.get("compression_ratio")
+        return {"lp_sum": None if lp is None else lp * dur, "lp_dur": 0.0 if lp is None else dur, "cr": cr}
+
+    def join(a, b):
+        return {"lp_sum": None if a["lp_sum"] is None and b["lp_sum"] is None else (a["lp_sum"] or 0.0) + (b["lp_sum"] or 0.0),
+                "lp_dur": a["lp_dur"] + b["lp_dur"],
+                "cr": max([x for x in (a["cr"], b["cr"]) if x is not None], default=None)}
+
+    segs = [{"start": float(s["start"]), "end": float(s["end"]), "text": s["text"].strip(), "asr": part(s)}
             for s in raw_segments if s["text"].strip()]
     merged = []
     for s in segs:
         if merged and s["end"] - s["start"] < min_sec:
             merged[-1]["end"] = s["end"]
             merged[-1]["text"] += " " + s["text"]
+            merged[-1]["asr"] = join(merged[-1]["asr"], s["asr"])
         else:
             merged.append(dict(s))
     if len(merged) > 1 and merged[0]["end"] - merged[0]["start"] < min_sec:
         first = merged.pop(0)
         merged[0]["start"] = first["start"]
         merged[0]["text"] = first["text"] + " " + merged[0]["text"]
-    return [{"id": f"S{k}", "start": round(s["start"], 2), "end": round(s["end"], 2), "text": s["text"]}
-            for k, s in enumerate(merged, 1)]
+        merged[0]["asr"] = join(first["asr"], merged[0]["asr"])
+    out = []
+    for k, s in enumerate(merged, 1):
+        g = {"id": f"S{k}", "start": round(s["start"], 2), "end": round(s["end"], 2), "text": s["text"]}
+        if s["asr"]["lp_dur"] > 0:
+            g["asr_logprob"] = round(s["asr"]["lp_sum"] / s["asr"]["lp_dur"], 3)
+        if s["asr"]["cr"] is not None:
+            g["asr_compression"] = round(float(s["asr"]["cr"]), 2)
+        out.append(g)
+    return out
 
 
 def _runs(times, mask, step):
@@ -105,6 +127,20 @@ def _audio_part(audio, window_start, start, end):
     return stats, markers
 
 
+def _asr_part(seg):
+    """Whisper 인식 신뢰도 (merge_whisper_segments가 남긴 asr_logprob, asr_compression이 있을 때만)."""
+    stats, markers = {}, []
+    lp, cr = seg.get("asr_logprob"), seg.get("asr_compression")
+    if lp is not None:
+        stats["asr_logprob"] = lp
+    if cr is not None:
+        stats["asr_compression"] = cr
+    if (lp is not None and lp < ASR_LOGPROB_MIN) or (cr is not None and cr > ASR_COMPRESSION_MAX):
+        markers.append({"type": "low_asr_confidence", "start": seg["start"], "dur": round(seg["end"] - seg["start"], 1),
+                        "detail": "음성 인식 신뢰도가 낮음 (대본이 실제 말과 다를 수 있음)"})
+    return stats, markers
+
+
 def _text_part(seg):
     dur = seg["end"] - seg["start"]
     n_words = len(_WORD_RE.findall(seg["text"]))
@@ -130,6 +166,9 @@ def build_segment_features(segments, video_tl=None, audio_tl=None):
     for i, seg in enumerate(segments):
         stats, markers = {}, []
         st, mk = _text_part(seg)
+        stats.update(st)
+        markers += mk
+        st, mk = _asr_part(seg)
         stats.update(st)
         markers += mk
         if video_tl is not None:

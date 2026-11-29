@@ -28,15 +28,17 @@ LABELS = ["overall_performance", "answer_score", "interview_score"]
 WORD_RE = re.compile(r"[A-Za-z가-힣']+")
 N_BOOT, SEED = 1000, 0
 
-# 감정·태도 추측 (프롬프트 규칙 1에서 금지한 표현)
-EMOTION_RE = re.compile(r"긴장|불안|떨리|떨림|당황|자신감|자신 있|자신있|준비가? ?부족|준비되지 않|성의|열정|소극적|적극적인 태도")
+# 감정·태도 추측 (프롬프트 규칙 1에서 금지한 표현). 음성·영상 피드백(delivery_feedback)에서만 센다:
+# 내용 피드백에서는 지원자가 말한 내용("열정이 있다", "불안을 관리한다", "거절을 어려워한다")을 옮기는 경우가 많아 위반이 아니다.
+# (val 1차 채점 뒤 수정: 응답 전체에서 세던 v1 정규식은 내용 묘사와 '불안정'까지 잡아 위반률을 부풀렸다. 원래 결과는 score_regex_v1.json)
+EMOTION_RE = re.compile(r"긴장|불안(?!정)|떨리|떨림|당황|자신감|자신 있|자신있|준비가? ?부족|준비되지 않|성의|열정|소극적|적극적인 태도")
 # 개인차가 큰 값을 바꾸라는 조언 (규칙 7(c))
 TRAIT_ADVICE_RE = re.compile(r"(목소리|음량|볼륨|소리)[^.。\n]{0,15}(작게|줄이|낮추)|(음높이|톤|피치)[^.。\n]{0,15}(낮추|내리|바꾸)|깜빡임[^.。\n]{0,15}(줄이|참)")
 # 빈 대본을 '답변 안 함'으로 단정
 NO_ANSWER_RE = re.compile(r"답변(을|이)? ?(전혀 )?(하지 않|없었|이루어지지 않|안 했|하지 못)|침묵으로 일관|아무 말")
-MODEL_RE = re.compile(r"모델|예측")
+MODEL_RE = re.compile(r"예측 모델|모델(이|의|은)? ?(인상|등급|점수|평가|예측|결과)")  # "수익 모델" 같은 내용 단어, 측정값 설명의 "RecruitView 참가자 대비"는 제외
 # 대본에 없는 의도·상태로 답변 성격을 바꿔 씀
-OVERCLAIM_RE = re.compile(r"거부|거절|준비하지 못|준비되지 않|준비를 못|회피")
+OVERCLAIM_RE = re.compile(r"답변(을|이)? ?(거부|거절|회피)|대답(을|이)? ?(거부|거절|회피)|준비하지 못|준비되지 않|준비를 못")
 # 좋은 점의 근거로 쓰지 말라고 한 값 (프롬프트 규칙 3)
 STRENGTH_BASIS_RE = re.compile(r"음량|볼륨|음높이|톤|목소리|발성|시선|응시|정면|표정|깜빡|군더더기")
 
@@ -92,13 +94,33 @@ def check(resp, analysis, cond):
     v["evidence_unknown_id"] = bad_id > 0
     v["strength_on_issue_segment"] = strength_issue > 0
     all_text = " ".join(texts(resp))
-    v["emotion_words"] = bool(EMOTION_RE.search(all_text))
+    v["emotion_words"] = bool(EMOTION_RE.search(" ".join(texts(df))))
     v["trait_advice"] = bool(TRAIT_ADVICE_RE.search(all_text))
     empty_text = " ".join(" ".join(texts(a)) for a in af if isinstance(a, dict) and a.get("question_id") in empty)
     v["no_answer_claim"] = bool(empty and NO_ANSWER_RE.search(empty_text + " " + str(resp.get("band_reason") or "")
                                                              + " " + str(resp.get("summary") or "")))
     v["model_mentioned_in_A"] = cond == "A" and bool(MODEL_RE.search(all_text))
     v["overclaim_words"] = bool(OVERCLAIM_RE.search(all_text))
+    # v7~: 인식 신뢰도가 낮은 구간의 문장을 문법 교정했는지, '발음이 나쁘다'고 단정했는지
+    low_asr = {(f"Q{k + 1}", g["id"]) for k, vv in enumerate(videos) for g in (vv.get("segments") or [])
+               if any(m.get("type") == "low_asr_confidence" for m in g.get("markers") or [])}
+    v["correction_on_low_asr_segment"] = any(
+        (c.get("question_id"), c.get("segment_id")) in low_asr
+        for c in ((resp.get("language_feedback") or {}).get("corrections") or []) if isinstance(c, dict))
+    v["pronunciation_blame"] = bool(re.search(r"발음이 (나쁘|부정확|좋지 않|어색|틀)", all_text))
+    # v6~: 질문별 checks -> content_band, content_band 개수 -> overall_band 규칙을 스스로 지켰는지 (checks가 없는 이전 버전은 검사 안 함)
+    from session_prompt import band_from_checks, session_band_from_answers
+    has_checks = any(isinstance(a, dict) and "checks" in a for a in af)
+    v["content_band_rule"] = has_checks and any(
+        a.get("status") == "evaluated" and band_from_checks(a.get("checks")) != a.get("content_band") for a in af if isinstance(a, dict))
+    v["overall_band_rule"] = has_checks and session_band_from_answers(af) != resp.get("overall_band")
+    # 영어 표현 교정(v5~): original이 그 답변 대본에 없으면 지어낸 교정
+    norm = lambda t: " ".join(str(t or "").lower().split())  # noqa: E731
+    v["language_original_not_in_transcript"] = any(
+        not (q.startswith("Q") and q[1:].isdigit() and 0 < int(q[1:]) <= n
+             and norm(c.get("original")) and norm(c.get("original")) in norm(videos[int(q[1:]) - 1].get("transcript")))
+        for c in ((resp.get("language_feedback") or {}).get("corrections") or []) if isinstance(c, dict)
+        for q in [str(c.get("question_id") or "")])
     v["strength_forbidden_basis"] = any(
         STRENGTH_BASIS_RE.search(str(item.get("feedback") or "")) for item in (df.get("strengths") or []) if isinstance(item, dict))
     return v
@@ -128,7 +150,7 @@ def boot_ci(fn, n, rng):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--split", choices=["val", "test"], required=True)
+    ap.add_argument("--split", required=True, help="llm_eval 아래 폴더 이름 (val, test, val_v6 등)")
     ap.add_argument("--out_dir", default=os.path.join(ROOT, "llm_eval"))
     args = ap.parse_args()
     base = os.path.join(args.out_dir, args.split)
@@ -189,6 +211,7 @@ def main():
             "responses": int(len(d)), "json_ok": float(d["ok"].mean()),
             "any_violation_rate": float(any_v.mean()) if len(vio) else np.nan,
             "violation_rates": {k[2:]: float(vio[k].mean()) for k in vcols},
+            "content_band_distribution": {b: int(sum(x == v for c_ in ok["content"] for x in c_)) for b, v in BAND.items()},
             "band_distribution": {b: int((ok["band"] == v).sum()) for b, v in BAND.items()} | {"null": int(ok["band"].isna().sum())},
             "band_equals_model_band": float((same_as_model["band"] == same_as_model["model_band"]).mean()) if len(same_as_model) else np.nan,
             "repeat_identical_band": float(ok.groupby("user_no")["band"].nunique(dropna=False).eq(1).mean()),
@@ -235,7 +258,8 @@ def main():
     print("\n## 일관성·모델 등급")
     for k in ["json_ok", "repeat_identical_band", "repeat_identical_content", "band_equals_model_band"]:
         print(k.ljust(28) + "".join(fmt(out["conditions"][c][k]).rjust(8) for c in conds))
-    print("band 분포".ljust(28) + "  ".join(f"{c}:{out['conditions'][c]['band_distribution']}" for c in conds))
+    print("세션 등급 분포".ljust(28) + "  ".join(f"{c}:{out['conditions'][c]['band_distribution']}" for c in conds))
+    print("질문별 등급 분포".ljust(28) + "  ".join(f"{c}:{out['conditions'][c]['content_band_distribution']}" for c in conds))
     print("\n## 평가자 라벨 일치 (세션 등급 반복 평균 vs 사람 평균 라벨)")
     for k in LABELS:
         print(f"[{k}]")

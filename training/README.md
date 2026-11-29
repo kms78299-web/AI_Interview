@@ -93,6 +93,7 @@ text를 빼도 성능은 거의 같고 길이 의존도 그대로다. 길이 뺀
   1. `sbatch scripts/run_llm_eval_prepare.sh --split val`: 서비스와 같은 analyze_session으로 사람별 A/B/C 프롬프트 생성 (ariel-v7, openai-whisper 필요)
   2. `GEMINI_API_KEY=... python code/llm_eval_gemini.py --split val`: Gemini 응답 저장 (조건별 3회, 순서 ABC/BCA/CAB)
   3. `python code/llm_eval_score.py --split val`: 규칙 위반률, 반복 일관성, 모델 등급 복사 비율, 평가자 라벨 일치(길이 보정, 기준선 포함). 판정 기준은 파일 맨 위에 있다.
+  프롬프트만 바꿔 비교할 때는 GPU 재분석 없이 `python code/llm_eval_rebuild_prompts.py --src val --dst val_v6`로 저장된 분석에서 프롬프트만 다시 만든다.
   결과는 `llm_eval/`(Git에 올리지 않음).
 
 ## 폴더
