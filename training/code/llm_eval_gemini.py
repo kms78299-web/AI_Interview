@@ -54,7 +54,7 @@ def call(prompt, model, temperature, key, timeout=180, max_tries=6):
                 entry["usage"] = data.get("usageMetadata")
                 log.append(entry)
                 return text, log
-            entry["error"] = r.text[:300]
+            entry["error"] = r.text[:2000]
             log.append(entry)
             if r.status_code not in (408, 429, 500, 502, 503, 504):
                 return None, log  # 400/403 등은 재시도해도 같다
@@ -90,7 +90,7 @@ def run_one(job, args, key):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--split", choices=["val", "test"], required=True)
+    ap.add_argument("--split", required=True, help="llm_eval 아래 폴더 이름 (val, test, val_v6 등)")
     ap.add_argument("--model", default="gemini-3.1-flash-lite", help="팀원 v1 실험과 같은 모델")
     ap.add_argument("--temperature", type=float, default=0.4)
     ap.add_argument("--repeats", type=int, default=3)
