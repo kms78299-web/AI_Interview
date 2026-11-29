@@ -113,6 +113,7 @@ result = client.predict(files, json.dumps(texts), json.dumps(questions), True,
 | `long_pause` | 침묵 2초 이상 (직전 문장과의 공백 포함. 첫 문장 앞, 질문 직후 생각하는 시간은 세지 않음) |
 | `pace_slow` / `pace_fast` | 구간 말 속도 분당 100단어 미만 / 180단어 초과 (3초 이상 구간만) |
 | `fillers` | um, uh 등 군더더기 말 2회 이상 |
+| `low_asr_confidence` | Whisper 인식 신뢰도가 낮음: 구간 평균 로그확률 < -1.0 또는 압축률 > 2.4 (Whisper 자체 재인식 기준과 같은 값). `/stt_segments` 구간에 `asr_logprob`, `asr_compression`이 있을 때만 판단한다 |
 
 - `rule_flag`: `issue`(마커 있음), `stable`(음성·영상 측정을 했고 마커 없음), `unknown`(음성이나 영상 측정 실패).
 - `stats`의 영상 값(`face_detected_ratio`, `gaze_away_ratio`, `head_motion`)과 음성 값(`silence_ratio`, `rms_mean`, `longest_pause_sec`)은 측정에 실패하면 빠진다. `wpm`은 3초 이상 구간에만 있다.
@@ -140,9 +141,21 @@ result = client.predict(files, json.dumps(texts), json.dumps(questions), True,
                                           "related_question_ids": ["Q1"], "evidence": [{"question_id": "Q1", "segment_id": "S2"}]}],
                         "improvements": [{"modality": "audio | video", "feedback": "...", "suggestion": "...", "scope": "...",
                                           "related_question_ids": ["Q2"], "evidence": [{"question_id": "Q2", "segment_id": "S3"}]}]},
+  "language_feedback": {"summary": "...",
+                        "corrections": [{"question_id": "Q1", "segment_id": "S2", "original": "대본 그대로의 구절", "suggested": "고친 표현",
+                                         "type": "grammar | word_choice | expression", "explanation": "..."}]},
   "limitations": ["..."]
 }
 ```
+
+- 등급 규칙(v6): 질문마다 `checks`(answers_question, specific_evidence, clear_structure: true/false)를 먼저 쓰고 `content_band`는 이것으로 정한다
+  (모두 true면 상, answers_question이 false면 하, 나머지 중). `overall_band`는 평가된 답변의 `content_band` 개수로 정한다(상이 절반 이상이고 하가 없으면 상,
+  하가 절반 이상이면 하, 나머지 중). 음성·영상은 등급에 넣지 않는다. 서버는 `session_prompt.band_from_checks`, `session_band_from_answers`로 다시 계산해 확인할 수 있다.
+- 음성 인식 오류 처리(v7): `low_asr_confidence` 구간이나 인식 오류로 보이는 문장은 문법을 고치지 않고, 음성·영상 개선점에 "음성 인식이 잘 되지 않은 구간"으로 쓴다.
+  원인(발음, 작은 목소리, 빠른 속도, 마이크·소음)을 단정하지 않고 "발음이 나쁘다"고 쓰지 않는다.
+- `language_feedback`(v5): 대본에서 명확한 문법 오류, 어색한 단어, 면접에 더 알맞은 표현을 최대 5개 고른다. 등급에는 반영하지 않는다.
+  대본은 Whisper 결과라 인식 오류일 수 있는 부분과 발음은 지적하지 않게 했다. 서버는 `session_prompt.check_language_feedback(feedback, analyze_result)`로
+  `original`이 실제 대본에 있는 교정만 남기고(지어낸 교정은 `dropped`) 구간 시간(`start`, `end`, `play_start`)을 붙인다.
 
 - `content_band`는 그 답변의 텍스트 내용만 본 등급이다(음성·영상, 모델 인상은 반영하지 않음). 화면 본문은 `coaching_feedback`이고, `relevance`, `specificity`, `accuracy`, `strength`, `improvement`는 내부 분석·호환용이다.
 - 음성·영상 좋은 점과 개선점은 각각 0~2개이고, 항목마다 **대표 장면 1개를 `evidence` 첫 번째**로 넣는다(최대 2개). 답변별 좋은·개선 구간은 만들지 않는다.
