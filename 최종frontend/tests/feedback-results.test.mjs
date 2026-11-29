@@ -11,11 +11,15 @@ const require = createRequire(import.meta.url)
 const dataModule = code => `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`
 const compile = source => ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX } }).outputText
 const preview = await import(dataModule(compile(await readFile(new URL('../src/feedbackPreview.ts', import.meta.url), 'utf8'))))
+const apiModule = dataModule('export function answerVideoUrl(s,q){return `/api/interviews/${s}/answers/${q}/video`}')
+const resolveImports = source => ['react/jsx-runtime', 'react'].reduce((code, name) =>
+  code.replaceAll(`"${name}"`, JSON.stringify(pathToFileURL(require.resolve(name)).href)),
+  source.replaceAll('"./interviewApi"', JSON.stringify(apiModule)))
+const answerTranscript = resolveImports(compile(await readFile(new URL('../src/AnswerTranscript.tsx', import.meta.url), 'utf8')))
 let source = compile(await readFile(new URL('../src/FeedbackResults.tsx', import.meta.url), 'utf8'))
 source = source.replace(/import "\.\/feedbackResults\.css";?/, '')
-source = source.replaceAll('"./interviewApi"', JSON.stringify(dataModule('export function answerVideoUrl(s,q){return `/api/interviews/${s}/answers/${q}/video`}')))
-for (const name of ['react/jsx-runtime', 'react']) source = source.replaceAll(`"${name}"`, JSON.stringify(pathToFileURL(require.resolve(name)).href))
-const { readFeedbackReport, FeedbackResults, getPreviewWindow } = await import(dataModule(source))
+source = source.replaceAll('"./AnswerTranscript"', JSON.stringify(dataModule(answerTranscript)))
+const { readFeedbackReport, FeedbackResults, getPreviewWindow } = await import(dataModule(resolveImports(source)))
 
 test('대표 영상은 시작 시점부터 최대 5초로 제한하고 더 짧은 구간은 유지한다', () => {
   assert.deepEqual(getPreviewWindow({ playback_start: 8, playback_end: 20 }), { start: 8, end: 13 })
@@ -25,10 +29,15 @@ test('대표 영상은 시작 시점부터 최대 5초로 제한하고 더 짧�
 
 test('새 화면 순서·대본 토글 5개·항상 보이는 대표 장면과 점수 제거', () => {
   const html = renderToStaticMarkup(createElement(FeedbackResults, { result: preview.previewResult, session: preview.previewSession }))
-  assert.ok(html.indexOf('id="fr-overall-heading"') < html.indexOf('id="fr-delivery-heading"'))
+  const practice = html.indexOf('id="fr-practice-heading"')
+  assert.ok(practice > html.indexOf('id="fr-overall-heading"'))
+  assert.ok(practice < html.indexOf('id="fr-delivery-heading"'))
+  assert.equal((html.match(/다음 연습에서 바꿀 한 가지/g) || []).length, 1)
   assert.ok(html.indexOf('id="fr-delivery-heading"') < html.indexOf('id="fr-content-heading"'))
   assert.equal((html.match(/<details/g) || []).length, 5)
   assert.equal((html.match(/class="fr-player"/g) || []).length, 2)
+  assert.match(html, /답변 첨삭/)
+  assert.match(html, /aria-label="lead · 문법 교정" aria-expanded="false"/)
   assert.doesNotMatch(html, /백분위|대표 장면 보기|대표 장면 닫기/)
 })
 

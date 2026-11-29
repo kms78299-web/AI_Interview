@@ -48,11 +48,11 @@ export const previewResult: ResultSource = {
   "videos": [
     {
       "question_id": "introduction",
-      "transcript": "I study software engineering. I enjoy working with a team. In a recent project, I built an interview practice application with my teammates."
+      "transcript": "I study software engineering. Last year, I lead a team of four. I was in charge of making the task plan for our interview practice application."
     },
     {
       "question_id": "personal_03",
-      "transcript": "My strength is listening to other people. When our team had different ideas, I helped us agree on a plan. I am also working on explaining my own ideas more clearly."
+      "transcript": "My strength is listening to other people. When our team had different ideas, I helped us agree on a pan. I am also working on explaining my own ideas more clearly."
     },
     {
       "question_id": "teamwork_01",
@@ -78,6 +78,10 @@ export const previewResult: ResultSource = {
     "answer_feedback": [
       {
         "question_id": "introduction",
+        "corrections": [
+          { "kind": "grammar", "original": "lead", "replacement": "led", "reason": "Last year는 과거 시점이라 lead의 과거형인 led를 써요." },
+          { "kind": "expression", "original": "making the task plan", "replacement": "planning the work", "reason": "팀의 업무를 계획했다는 뜻을 더 간결하고 자연스럽게 전할 수 있어요." }
+        ],
         "status": "evaluated",
         "relevance": {
           "rating": "적절",
@@ -97,6 +101,9 @@ export const previewResult: ResultSource = {
       },
       {
         "question_id": "personal_03",
+        "corrections": [
+          { "kind": "review", "original": "pan", "replacement": null, "reason": "문맥상 plan으로 들렸을 수도 있어요. 녹음에서 실제로 말한 단어를 확인해 보세요." }
+        ],
         "status": "evaluated",
         "relevance": {
           "rating": "적절",
@@ -116,6 +123,7 @@ export const previewResult: ResultSource = {
       },
       {
         "question_id": "teamwork_01",
+        "corrections": [],
         "status": "evaluated",
         "relevance": {
           "rating": "부분적",
@@ -135,6 +143,7 @@ export const previewResult: ResultSource = {
       },
       {
         "question_id": "personal_11",
+        "corrections": [],
         "status": "evaluated",
         "relevance": {
           "rating": "적절",
@@ -154,6 +163,7 @@ export const previewResult: ResultSource = {
       },
       {
         "question_id": "personal_12",
+        "corrections": [],
         "status": "evaluated",
         "relevance": {
           "rating": "부분적",
