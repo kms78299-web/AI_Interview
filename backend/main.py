@@ -448,7 +448,7 @@ def create_interview_feedback(session_id: str) -> dict:
             model = model_name()
         except FeedbackError as error:
             raise HTTPException(status_code=503, detail=str(error)) from None
-        fingerprint = hashlib.sha256(json.dumps({"contract": "session-v1", "model": model,
+        fingerprint = hashlib.sha256(json.dumps({"contract": "session-v1-corrections", "model": model,
             "prompt": prompt, "video_signature": signature, "analyzed_at": result.get("analyzed_at"),
             "questions": [a["question_id"] for a in answers]}, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
         cache_path = session_dir / "session_feedback.json"

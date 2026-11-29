@@ -25,6 +25,26 @@ def sample_session_feedback():
 
 
 class SessionValidationTests(unittest.TestCase):
+    def test_corrections_use_transcript_words_and_local_segment_times(self):
+        raw = sample_session_feedback()
+        raw["answer_feedback"][0]["corrections"] = [
+            {"kind": "grammar", "original": "lead", "replacement": "led", "reason": "과거 시제"},
+            {"kind": "grammar", "original": "ead", "replacement": "edit", "reason": "문맥 불일치"},
+            {"kind": "review", "original": "pan", "replacement": None, "reason": "녹음 확인"},
+        ]
+        result = {"session_id": "a"*32, "videos": [{
+            "transcript": "Last year, I lead a team. We made a pan.",
+            "segments": [{"id": "S1", "start": 8, "end": 10, "text": "We made a pan."}],
+        }] + [{}]*4}
+        answers = [{"question_id": f"q{i}", "duration_seconds": 60} for i in range(1, 6)]
+
+        report, _ = normalize_feedback(raw, result, answers)
+
+        corrections = report["answer_feedback"][0]["corrections"]
+        self.assertEqual([entry["original"] for entry in corrections], ["lead", "pan"])
+        self.assertEqual(corrections[1]["start"], 8)
+        self.assertNotIn("corrections", report["answer_feedback"][1])
+
     def test_rejects_duplicate_questions_scope_and_unsupported_accuracy(self):
         for mutate in (lambda r: r["answer_feedback"][1].update(question_id="Q1"),
                        lambda r: r["answer_feedback"][0]["accuracy"].update(status="supported"),

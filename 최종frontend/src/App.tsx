@@ -1,4 +1,4 @@
-import { FeedbackResults } from "./FeedbackResults"
+import { FeedbackResults, type ResultSource } from "./FeedbackResults"
 import SavedFeedbackPreview from "./SavedFeedbackPreview"
 import { previewSession, previewResult } from "./feedbackPreview"
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from "react"
@@ -10,7 +10,7 @@ import { createQuestionNarration, type NarrationState } from "./questionNarratio
 
 type Screen = "home" | "guide" | "interview" | "analysis"
 type RecordingState = "ready" | "recording" | "processing" | "review"
-type IconName = "arrow" | "camera" | "check" | "chevron" | "clock" | "exit" | "mic" | "pause" | "play" | "refresh" | "shield" | "spark" | "volume" | "volumeOff"
+type IconName = "arrow" | "camera" | "cameraOff" | "check" | "chevron" | "clock" | "exit" | "mic" | "pause" | "play" | "profile" | "refresh" | "shield" | "spark" | "volume" | "volumeOff"
 
 function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
   const paths: Record<IconName, ReactNode> = {
@@ -40,6 +40,7 @@ function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
         <rect x="3" y="5" width="12" height="14" rx="2" />
       </>
     ),
+    cameraOff: <path d="m3 3 18 18M9 5h4a2 2 0 0 1 2 2v3l5-3v8M3 8v9a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-2" />,
     check: <path d="m5 12 4 4L19 6" />,
     chevron: <path d="m9 18 6-6-6-6" />,
     clock: (
@@ -68,6 +69,7 @@ function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
       </>
     ),
     play: <path d="m9 7 8 5-8 5Z" />,
+    profile: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20v-1a7 7 0 0 1 14 0v1" /></>,
     refresh: (
       <>
         <path d="M20 11a8 8 0 1 0-2 5" />
@@ -102,15 +104,19 @@ function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
   )
 }
 
-function Brand({ compact = false }: { compact?: boolean }) {
-  return (
-    <div className={`brand ${compact ? "brand--compact" : ""}`}>
+function Brand({ compact = false, onHome, disabled = false }: { compact?: boolean; onHome?: () => void; disabled?: boolean }) {
+  const className = `brand ${compact ? "brand--compact" : ""}`
+  const content = (
+    <>
       <span className="brand__mark" aria-hidden="true">
         E
       </span>
       <span>English Interview</span>
-    </div>
+    </>
   )
+  return onHome
+    ? <button type="button" className={className} onClick={onHome} disabled={disabled} aria-label="English Interview 홈으로">{content}</button>
+    : <a href="/" className={className} aria-label="English Interview 홈으로">{content}</a>
 }
 
 function Button({
@@ -151,109 +157,95 @@ function SimulationBadge({
   )
 }
 
+function CameraOffTile() {
+  return (
+    <span className="camera-off-tile">
+      <span className="camera-off-tile__avatar" aria-hidden="true"><Icon name="profile" size={32} /></span>
+      <span className="camera-off-tile__status"><Icon name="cameraOff" size={14} /> 카메라 꺼짐</span>
+    </span>
+  )
+}
+
 function Home({ onStart }: { onStart: () => void }) {
   return (
-    <main className="home page-shell">
-      <header className="home__header">
+    <main className="home">
+      <header className="home__header page-shell">
         <Brand />
-        <div className="home__header-note">AI 영어 면접 연습</div>
       </header>
 
-      <section className="home__hero">
+      <section className="home__hero page-shell">
         <div className="home__copy">
-          <div className="eyebrow">ENGLISH INTERVIEW COACH</div>
           <h1>
-            한 번의 연습이,
+            낯선 영어 면접을
             <br />
-            다음 면접의 자신감으로.
+            익숙한 경험으로
           </h1>
           <p>
-            실제 면접처럼 영어로 답하고, 질문별 피드백으로
-            <br className="desktop-only" /> 나만의 답변을 차분하게 다듬어
-            보세요.
+            실전처럼 영어로 답해 보고, 녹화 영상과 피드백으로 다음 답변을 다듬어 보세요.
           </p>
-          <Button className="home__cta" onClick={onStart}>
-            면접 시작하기
-            <Icon name="arrow" />
-          </Button>
-          <div className="home__meta">
-            <span>
-              <Icon name="clock" size={16} />약 7분
+          <div className="home__actions">
+            <Button className="home__cta" onClick={onStart}>
+              면접 연습 시작
+              <Icon name="arrow" />
+            </Button>
+            <span className="home__duration">
+              <Icon name="clock" size={16} /> 약 7분
             </span>
-            <span>5개 질문</span>
-            <span>무료 데모</span>
           </div>
         </div>
 
-        <div className="preview-wrap" aria-label="면접 화면 미리보기">
-          <div className="preview-top">
-            <div>
-              <span className="preview-label">QUESTION 01</span>
-              <strong>Tell me about yourself.</strong>
-            </div>
-            <span className="preview-progress">1 / 5</span>
+        <figure className="home-preview">
+          <figcaption className="home-preview__caption">면접 화면 미리보기</figcaption>
+          <div className="home-preview__question">
+            <span>질문 1</span>
+            <p lang="en">Tell me about yourself.</p>
           </div>
-          <div className="preview-grid">
-            <div className="preview-video">
-              <SimulationBadge>미리보기 데모</SimulationBadge>
-              <div className="person-placeholder">
-                <span className="person-placeholder__head" />
-                <span className="person-placeholder__body" />
-              </div>
-              <div className="preview-video__footer">
-                <span className="record-dot" />
-                답변 준비
-                <span>01:00</span>
-              </div>
+          <div className="home-preview__body">
+            <div className="home-preview__camera">
+              <span className="home-preview__camera-label">
+                <Icon name="camera" size={22} /> 카메라 미리보기
+              </span>
+              <CameraOffTile />
+              <span className="home-preview__timer">
+                답변 시간 <time dateTime="PT1M">01:00</time>
+              </span>
             </div>
-            <div className="preview-list">
-              {interviewCategories.map((item, index) => (
-                <div
-                  className={`preview-step ${
-                    index === 0 ? "preview-step--active" : ""
-                  }`}
-                  key={item.category}
-                >
-                  <span>{String(index + 1).padStart(2, "0")}</span>
-                  <div>
-                    <small>{item.category}</small>
-                    <p>{index === 0 ? "현재 질문" : "대기"}</p>
-                  </div>
-                </div>
+            <ol className="home-preview__questions" aria-label="예시 질문 순서">
+              {interviewCategories.map(({ id, category }, index) => (
+                <li key={id} aria-current={index === 0 ? "step" : undefined}>
+                  <span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+                  {category}
+                </li>
               ))}
-            </div>
+            </ol>
           </div>
-          <div className="preview-controls">
-            <span>
-              <Icon name="mic" size={15} />
-              마이크 준비됨
-            </span>
-            <span className="preview-controls__button">
-              <span /> 녹화 시작
-            </span>
-          </div>
-        </div>
+        </figure>
       </section>
 
-      <section className="home__features" aria-label="서비스 특징">
-        <div>
-          <span>01</span>
-          <strong>실전형 영어 질문</strong>
-          <p>면접에서 자주 묻는 5개 핵심 질문으로 연습해요.</p>
-        </div>
-        <div>
-          <span>02</span>
-          <strong>부담 없는 반복 연습</strong>
-          <p>질문별 2번의 기회로 답변을 한 번 더 다듬어요.</p>
-        </div>
-        <div>
-          <span>03</span>
-          <strong>항목별 코칭 리포트</strong>
-          <p>답변과 말하기 습관을 구분해 다음 연습을 안내해요.</p>
-        </div>
-      </section>
+      <ul className="home__features page-shell" aria-label="서비스 특징">
+        <li className="home__feature--desktop">
+          <Icon name="mic" />
+          <div><strong>실전 면접 질문</strong><span>면접에서 자주 묻는 질문에 영어로 답해요</span></div>
+        </li>
+        <li>
+          <Icon name="refresh" />
+          <div><strong>다시 답할 기회</strong><span>질문마다 두 번 녹화할 수 있어요</span></div>
+        </li>
+        <li>
+          <Icon name="play" />
+          <div><strong>영상으로 보는 피드백</strong><span>피드백에 연결된 영상 장면을 다시 볼 수 있어요</span></div>
+        </li>
+      </ul>
     </main>
   )
+}
+
+const guideTopicDescriptions: Record<(typeof interviewCategories)[number]["id"], string> = {
+  introduction: "자신의 배경과 강점을 소개해요.",
+  personal_values: "일할 때 중요하게 여기는 기준을 말해요.",
+  teamwork_leadership: "팀에서 협업하거나 주도한 경험을 말해요.",
+  problem_solving: "문제를 해결한 과정과 결과를 설명해요.",
+  adaptability_growth: "변화에 적응하거나 새롭게 배운 경험을 말해요.",
 }
 
 function Guide({
@@ -270,175 +262,108 @@ function Guide({
   devices: InterviewDevices
 }) {
   const [consented, setConsented] = useState(false)
-  const cameraChecked = devices.cameraReady
-  const micChecked = devices.microphoneReady
+  const consentDetailsRef = useRef<HTMLDialogElement>(null)
+  const [cameraFrame, setCameraFrame] = useState<{ stream: MediaStream; ratio: number } | null>(null)
+  const stream = devices.stream
+  const settings = stream?.getVideoTracks()[0]?.getSettings()
+  const cameraRatio = cameraFrame && cameraFrame.stream === stream
+    ? cameraFrame.ratio
+    : settings?.width && settings?.height ? settings.width / settings.height : 16 / 9
+  const connecting = devices.status === "connecting"
+  const canStart = consented && devices.ready && !loading
 
   return (
-    <main className="inner-page page-shell">
+    <main className="inner-page guide-page page-shell">
       <header className="app-header">
-        <Brand compact />
-        <Button onClick={onBack} variant="text">
-          처음으로
-        </Button>
+        <Brand compact onHome={onBack} />
       </header>
 
       <div className="guide-heading">
         <span className="step-label">INTERVIEW GUIDE</span>
         <h1>면접을 시작하기 전에 확인해 주세요</h1>
-        <p>답변에만 집중할 수 있도록 진행 방식과 장치를 미리 점검해요.</p>
       </div>
 
       <div className="guide-layout">
-        <section className="card guide-rules">
-          <div className="section-heading">
-            <div>
-              <span className="section-kicker">진행 안내</span>
-              <h2>총 5개의 영어 질문이 주어집니다</h2>
-            </div>
-            <span className="time-pill">
-              <Icon name="clock" size={16} /> 약 7분
-            </span>
-          </div>
-
-          <div className="rule-summary">
-            <div>
-              <strong>5</strong>
-              <span>전체 질문</span>
-            </div>
-            <div>
-              <strong>
-                60<small>초</small>
-              </strong>
-              <span>질문당 최대</span>
-            </div>
-            <div>
-              <strong>
-                2<small>회</small>
-              </strong>
-              <span>질문별 녹화</span>
-            </div>
-          </div>
-
-          <div className="category-list">
-            {interviewCategories.map((item, index) => (
-              <div className="category-row" key={item.category}>
-                <span>{String(index + 1).padStart(2, "0")}</span>
-                <p>{item.category}</p>
-                <small>영어 질문 1개</small>
-              </div>
-            ))}
-          </div>
-
-          <div className="notice-box">
-            <Icon name="shield" size={20} />
-            <p>
-              질문은 서버에서 선택되며 면접 중 카테고리별로 순서대로 공개됩니다. 답변은 제출 전
-              다시 확인할 수 있어요. 질문 옆 질문 읽기 버튼을 누르면 영어 질문이 음성으로 재생되고,
-              읽기가 끝나면 화면 중앙의 5초 카운트다운 후 자동으로 녹화가 시작됩니다.
-              카운트다운은 취소할 수 있고, ‘녹화 시작’을 눌러 직접 시작할 수도 있어요.
-              녹화가 시작되면 영상·음성이 녹화되고,
-              ‘이 답변 제출하기’를 누르면 서버에 저장됩니다.
-              5개 답변을 모두 제출하면 분석이 자동으로 시작돼요. 기다리는 동안
-              영상과 답변 텍스트를 확인하고, 준비된 결과는 결과 확인 탭에서 볼 수 있어요.
-            </p>
-          </div>
+        <section className="card guide-rules" aria-labelledby="guide-rules-heading">
+          <h2 id="guide-rules-heading">진행 방식</h2>
+          <ul className="guide-facts" aria-label="면접 요약">
+            <li>약 7분</li>
+            <li>영어 5문항</li>
+            <li>답변 최대 60초</li>
+            <li>질문당 녹화 2회</li>
+          </ul>
+          <ol className="guide-flow">
+            <li><strong>질문 확인</strong><span>질문을 순서대로 확인하고, 읽기 버튼으로 들을 수 있어요.</span></li>
+            <li><strong>5초 준비</strong><span>읽기가 끝나면 5초 뒤 녹화돼요. 취소하거나 직접 시작할 수도 있어요.</span></li>
+            <li><strong>녹화와 제출</strong><span>녹화한 답변을 확인하고 제출하면 서버에 저장돼요.</span></li>
+            <li><strong>분석 결과 확인</strong><span>모두 제출하면 분석이 시작돼요. 그동안 영상과 답변 텍스트를 볼 수 있어요.</span></li>
+          </ol>
+          <section className="guide-topics" aria-labelledby="guide-topics-heading">
+            <h3 id="guide-topics-heading">질문 주제</h3>
+            <ol>
+              {interviewCategories.map(({ id, category }) => (
+                <li key={id}><strong>{category}</strong><span>{guideTopicDescriptions[id]}</span></li>
+              ))}
+            </ol>
+          </section>
         </section>
 
-        <aside className="card device-card">
-          <div className="section-heading">
-            <div>
-              <span className="section-kicker">장치 점검</span>
-              <h2>카메라와 마이크</h2>
-            </div>
-            <span className="device-connection-label">{devices.ready ? "연결 완료" : devices.status === "connecting" ? "연결 중" : "연결 필요"}</span>
+        <section className="card device-card" aria-labelledby="guide-devices-heading">
+          <h2 id="guide-devices-heading">카메라와 마이크</h2>
+          <div className="device-preview" style={{ "--device-preview-ratio": cameraRatio } as CSSProperties}>
+            {stream
+              ? <><CameraPreview stream={stream} onDimensions={(width, height) => {
+                if (width > 0 && height > 0) setCameraFrame({ stream, ratio: width / height })
+              }} /><span className="device-preview__label">실시간 미리보기</span></>
+              : <CameraOffTile />}
           </div>
-
-          <div className="device-preview">
-            {devices.stream ? <CameraPreview stream={devices.stream} /> : <div className="device-preview__person">
-              <span />
-              <span />
-            </div>}
-            <span className="device-preview__label">{devices.stream ? "실시간 카메라 미리보기" : "카메라 연결 전"}</span>
-          </div>
-
-          <div className="device-checks">
-            <button
-              className={`device-check ${
-                cameraChecked ? "device-check--done" : ""
-              }`}
-              disabled={loading || devices.status === "connecting"}
-              onClick={devices.connect}
-              type="button"
-            >
-              <span className="device-check__icon">
-                <Icon name={cameraChecked ? "check" : "camera"} size={18} />
-              </span>
-              <span>
-                <strong>카메라 확인</strong>
-                <small>
-                  {cameraChecked ? "실시간 영상 연결됨" : devices.status === "connecting" ? "권한 확인 중…" : "클릭하여 두 장치 연결"}
-                </small>
-              </span>
-              <Icon name="chevron" size={16} />
-            </button>
-            <button
-              className={`device-check ${
-                micChecked ? "device-check--done" : ""
-              }`}
-              disabled={loading || devices.status === "connecting"}
-              onClick={devices.connect}
-              type="button"
-            >
-              <span className="device-check__icon">
-                <Icon name={micChecked ? "check" : "mic"} size={18} />
-              </span>
-              <span>
-                <strong>마이크 확인</strong>
-                <small>
-                  {micChecked ? "마이크 연결됨 · 아래 음량 확인" : devices.status === "connecting" ? "권한 확인 중…" : "클릭하여 두 장치 연결"}
-                </small>
-              </span>
-              <Icon name="chevron" size={16} />
-            </button>
-          </div>
-
-          <MicrophoneLevel stream={devices.stream} />
+          {devices.ready ? (
+            <MicrophoneLevel stream={devices.stream} />
+          ) : (
+            <Button className="device-card__connect" variant="secondary" disabled={loading || connecting} onClick={devices.connect}>
+              <Icon name="camera" size={17} />
+              {connecting ? "권한 확인 중…" : devices.status === "error" ? "카메라·마이크 다시 연결" : "카메라·마이크 연결"}
+            </Button>
+          )}
           {devices.message && <p className={`device-message${devices.status === "error" ? " device-message--error" : ""}`} role={devices.status === "error" ? "alert" : "status"}>{devices.message}</p>}
 
-          <label className="consent">
-            <input
-              checked={consented}
-              disabled={loading}
-              onChange={(event) => setConsented(event.target.checked)}
-              type="checkbox"
-            />
-            <span aria-hidden="true">
-              <Icon name="check" size={14} />
-            </span>
-            <p>
-              카메라·마이크를 이용한 면접 진행에 동의합니다.
-              <small>녹화한 영상·음성을 답변 제출 시 서버에 저장하고, 분석 시 답변 텍스트·측정 통계를 Gemini에 전달하는 데 동의합니다.</small>
-            </p>
-          </label>
+          <div className="guide-consent">
+            <label className="consent">
+              <input checked={consented} disabled={loading} onChange={(event) => setConsented(event.target.checked)} type="checkbox" />
+              <span aria-hidden="true"><Icon name="check" size={14} /></span>
+              <span className="consent__copy">
+                개인정보 수집·이용 및 분석에 동의합니다.
+                <small>제출한 영상·음성은 서버에 저장되며, 답변 분석에 사용됩니다.</small>
+              </span>
+            </label>
+            <button className="guide-consent__details" type="button" aria-haspopup="dialog" aria-label="개인정보 동의 내용 전체 보기" onClick={() => consentDetailsRef.current?.showModal()}>
+              전체 보기
+            </button>
+          </div>
 
-          <Button
-            className="device-card__start"
-            disabled={!consented || !devices.ready || loading}
-            onClick={onStart}
-          >
-            {loading ? "질문 불러오는 중…" : error ? "다시 시도하기" : "면접 시작하기"}
+          <Button className="device-card__start" disabled={!canStart} onClick={onStart}>
+            {loading ? "질문 불러오는 중…" : error ? "다시 시도하기" : "면접 시작"}
             <Icon name="arrow" />
           </Button>
           {loading && <p className="disabled-help" role="status">면접 질문을 준비하고 있어요.</p>}
           {error && <p className="interview-request-error" role="alert">{error}</p>}
-          {(!consented || !devices.ready) && (
-            <p className="disabled-help">카메라·마이크 연결과 동의 후 시작할 수 있어요.</p>
-          )}
-        </aside>
+        </section>
       </div>
+
+      <dialog className="consent-dialog" ref={consentDetailsRef} aria-labelledby="consent-dialog-heading">
+        <h2 id="consent-dialog-heading">개인정보 수집·이용 및 분석 안내</h2>
+        <dl>
+          <div><dt>기기 사용과 수집 시점</dt><dd>장치를 연결하면 카메라와 마이크를 미리보기와 입력 점검에 사용해요. 면접 중 녹화를 시작하면 영상과 음성을 기록하고, 답변을 제출할 때 서버에 저장해요.</dd></div>
+          <div><dt>분석에 사용하는 데이터</dt><dd>실제 분석에서는 제출한 녹화 파일을 Colab의 Gradio 분석 서버에 보내 음성을 텍스트로 변환하고 답변을 분석해요. 영상 분석에는 질문 원문과 답변 텍스트 및 구간 정보도 사용해요.</dd></div>
+          <div><dt>Gemini 피드백</dt><dd>질문과 답변 텍스트, 말하기·영상 측정 데이터가 담긴 세션 분석 자료를 Gemini에 전달해 종합 및 질문별 피드백을 만들어요.</dd></div>
+          <div><dt>저장과 동의 선택</dt><dd>제출한 녹화, 변환한 답변 텍스트, 분석 결과와 피드백을 서버에 저장해요. 현재 앱에는 자동 삭제 기간이나 직접 삭제 기능이 설정되어 있지 않아요. 동의해야 면접을 시작할 수 있어요.</dd></div>
+        </dl>
+        <form method="dialog"><button className="button button--secondary" type="submit">닫기</button></form>
+      </dialog>
     </main>
   )
 }
+
 
 export function Interview({
   sessionId,
@@ -642,19 +567,7 @@ export function Interview({
   return (
     <main className="interview-page">
       <header className="interview-header">
-        <Brand compact />
-        <div
-          className="interview-progress"
-          aria-label={`${current + 1}/${questions.length} 진행`}
-        >
-          <div className="interview-progress__labels">
-            <span>면접 진행</span>
-            <strong>{current + 1} / {questions.length}</strong>
-          </div>
-          <div className="progress-track">
-            <span style={{ width: `${((current + 1) / questions.length) * 100}%` }} />
-          </div>
-        </div>
+        <Brand compact onHome={onExit} disabled={submitting} />
         <Button onClick={onExit} disabled={submitting} variant="text">
           <Icon name="exit" size={17} />
           나가기
@@ -668,46 +581,33 @@ export function Interview({
               <span>QUESTION {String(current + 1).padStart(2, "0")}</span>
               <small>{questions[current].category}</small>
             </div>
-            <h1 ref={questionTitleRef}><span>{questions[current].question}</span>{" "}
+            <h1 ref={questionTitleRef} aria-labelledby="interview-question-text">
+              <span id="interview-question-text" lang="en">{questions[current].question}</span>{" "}
               <button type="button" className="question-read-button"
                 onClick={readQuestion}
-                disabled={!speechSupported || !devices.ready || recordingState !== "ready" || attempts >= 2 || submitting}
-                aria-label={narration.phase === "reading" ? "질문 읽기 중지" : narration.phase === "countdown" ? "자동 녹화 취소" : "질문 듣고 5초 후 녹화 시작"}
+                disabled={!speechSupported || !devices.ready || recordingState !== "ready" || narration.phase === "countdown" || attempts >= 2 || submitting}
+                aria-describedby="interview-narration-hint"
                 title={speechSupported ? "질문 듣기 · 끝나면 5초 후 자동 녹화" : "이 브라우저는 질문 읽기를 지원하지 않아요"}>
                 <Icon name={narration.phase === "idle" ? "volume" : "pause"} size={17} />
+                {narration.phase === "reading" ? "읽기 중지" : narration.phase === "countdown" ? "녹화 준비" : "질문 듣기"}
               </button>
             </h1>
-            <p>{speechSupported ? "질문을 들으면 5초 후 자동 녹화됩니다. 직접 녹화를 시작해도 좋아요." : "질문 읽기를 지원하지 않는 브라우저예요. 질문을 읽고 직접 녹화를 시작해 주세요."}</p>
+            <p id="interview-narration-hint" aria-live="polite">{speechSupported ? "듣기가 끝나면 5초 뒤 녹화가 시작돼요." : "이 브라우저에서는 직접 녹화를 시작해 주세요."}</p>
           </div>
 
           <div className="video-card" style={{ "--camera-ratio": cameraRatio } as CSSProperties}>
-            <div className={`video-stage${devices.stream ? " video-stage--live" : ""}`}>
+            <div className="video-stage">
               {recordingState === "review" && previewUrl
                 ? <RecordedPreview key={previewUrl} url={previewUrl} duration={answer?.duration ?? 0} onDimensions={updateCameraRatio} />
                 : devices.stream && <CameraPreview stream={devices.stream} onDimensions={updateCameraRatio} />}
-              <SimulationBadge>{recordingState === "review" ? "녹화된 답변" : recordingState === "processing" ? "영상 준비 중" : recordingState === "recording" ? "영상·음성 녹화 중" : devices.cameraReady ? "실시간 미리보기" : "카메라 연결 필요"}</SimulationBadge>
-              {!devices.stream && <div className="video-stage__guide">
-                <span className="video-stage__head" />
-                <span className="video-stage__body" />
-              </div>}
-              {recordingState !== "review" && <div className="video-stage__tip">
-                <Icon name="camera" size={15} />
-                시선을 화면 중앙에 맞춰 보세요
-              </div>}
-              {narration.phase !== "idle" && <div className="question-narration-overlay">
+              {!devices.stream && recordingState !== "review" && <CameraOffTile />}
+              {narration.phase === "countdown" && <div className="question-narration-overlay">
                 <div className="question-narration-panel" role="status" aria-live="polite" aria-atomic="true">
-                  {narration.phase === "reading" ? <>
-                    <Icon name="volume" size={28} />
-                    <strong>질문을 듣고 있어요</strong>
-                    <p>질문이 끝나면 5초 후 녹화가 시작돼요.</p>
-                  </> : <>
-                    <strong>잠시 후 답변 녹화가 시작됩니다</strong>
-                    <span className="question-countdown">{narration.seconds}</span>
-                    <p>카메라를 바라보고 영어로 답변해 주세요.</p>
-                  </>}
+                  <strong>잠시 후 녹화가 시작돼요</strong>
+                  <span className="question-countdown">{narration.seconds}</span>
                 </div>
                 <button type="button" onClick={() => narratorRef.current?.cancel()}>
-                  {narration.phase === "reading" ? "질문 읽기 중지" : "자동 녹화 취소"}
+                  자동 녹화 취소
                 </button>
               </div>}
             </div>
@@ -719,7 +619,7 @@ export function Interview({
                     <span className="record-dot record-dot--live" />
                     <div>
                       <strong>녹화 중</strong>
-                      <small>최대 60초</small>
+                      <small>녹화 {attempts} / 2</small>
                     </div>
                   </>
                 ) : recordingState === "review" ? (
@@ -729,7 +629,7 @@ export function Interview({
                     </span>
                     <div>
                       <strong>녹화 완료</strong>
-                      <small>{attempts}번째 답변</small>
+                      <small>제출 전 영상과 소리를 확인하세요</small>
                     </div>
                   </>
                 ) : (
@@ -739,7 +639,7 @@ export function Interview({
                     </span>
                     <div>
                       <strong>{recordingState === "processing" ? "영상 준비 중…" : "답변 준비"}</strong>
-                      <small>{recordingState === "processing" ? "잠시 기다려 주세요" : "준비되면 녹화를 시작하세요"}</small>
+                      <small>{recordingState === "processing" ? "잠시 기다려 주세요" : `남은 녹화 ${Math.max(0, 2 - attempts)}회`}</small>
                     </div>
                   </>
                 )}
@@ -777,7 +677,7 @@ export function Interview({
                       다시 녹화
                     </Button>
                     <Button onClick={submit} disabled={submitting || !answer}>
-                      {submitting ? "답변 저장 중…" : "이 답변 제출하기"}
+                      {submitting ? "답변 저장 중…" : "답변 제출"}
                       <Icon name="arrow" size={17} />
                     </Button>
                   </>
@@ -793,16 +693,12 @@ export function Interview({
             <p className="device-message device-message--error" role="alert">{devices.message || "카메라와 마이크를 연결해 주세요."}</p>
             <Button onClick={devices.connect} disabled={devices.status === "connecting"} variant="secondary">{devices.status === "connecting" ? "장치 연결 중…" : "카메라·마이크 다시 연결"}</Button>
           </div>}
-
-          <p className="attempt-note">
-            질문당 최대 60초 · 녹화 2회. 녹화가 끝나면 영상과 소리를 확인하고 제출해 주세요.
-          </p>
         </section>
 
         <aside className="question-list-card">
           <div className="question-list-card__heading">
-            <span className="section-kicker">INTERVIEW FLOW</span>
             <h2>질문 목록</h2>
+            <span aria-label={`전체 ${questions.length}개 중 ${current + 1}번째 질문`}>{current + 1} / {questions.length}</span>
           </div>
           <div className="interview-question-list">
             {questions.map((item, index) => {
@@ -816,6 +712,7 @@ export function Interview({
                 <div
                   className={`interview-step interview-step--${status}`}
                   key={item.id}
+                  aria-current={status === "current" ? "step" : undefined}
                 >
                   <div className="interview-step__number">
                     {status === "done" ? (
@@ -847,6 +744,29 @@ export function Interview({
         </aside>
       </div>
     </main>
+  )
+}
+
+function ReviewQuestionList({ questions, selected, onSelect, standalone = false }: {
+  questions: InterviewQuestion[]; selected: number; onSelect: (index: number) => void; standalone?: boolean
+}) {
+  return (
+    <aside className={`review-list card${standalone ? "" : " analysis-review-list"}`} aria-label="제출한 답변 목록">
+      <div className="review-list__heading"><span>제출한 답변</span></div>
+      <div className="review-list__items">
+        {questions.map((question, index) => (
+          <button key={question.id} type="button" className={`review-list-item${selected === index ? " review-list-item--selected" : ""}`}
+            aria-current={selected === index ? "true" : undefined} onClick={() => onSelect(index)}>
+            <span className="review-list-item__number">{String(index + 1).padStart(2, "0")}</span>
+            <span className="review-list-item__content">
+              <small>{question.category}</small><strong lang="en">{question.question}</strong>
+              {standalone && <span><Icon name="check" size={12} /> 제출 완료</span>}
+            </span>
+            <Icon name="chevron" size={16} />
+          </button>
+        ))}
+      </div>
+    </aside>
   )
 }
 
@@ -922,6 +842,45 @@ export function AnswerReview({ session, answers, onAnalyze, embedded = false, ac
     }
   }
 
+  const playbackControls = (
+    <div className="review-player__controls">
+      <button
+        aria-label={isPlaying ? "영상 일시정지" : "영상 재생"}
+        onClick={togglePlayback}
+        type="button"
+      >
+        <Icon name={isPlaying ? "pause" : "play"} size={18} />
+      </button>
+      <input
+        aria-label="영상 재생 위치"
+        max={Math.max(duration, 0.1)} step="0.01"
+        min="0"
+        onChange={(event) => {
+          const position = Number(event.target.value)
+          if (videoRef.current) videoRef.current.currentTime = position
+          setProgress(position)
+        }}
+        style={
+          {
+            "--video-progress": `${duration ? Math.min(100, progress / duration * 100) : 0}%`,
+          } as React.CSSProperties
+        }
+        type="range"
+        value={Math.min(progress, Math.max(duration, 0.1))}
+      />
+      <span aria-label="영상 길이">
+        {formatTime(progress)} / {formatTime(duration)}
+      </span>
+      <button
+        aria-label={isMuted ? "영상 소리 켜기" : "영상 소리 끄기"}
+        onClick={() => setIsMuted((value) => !value)}
+        type="button"
+      >
+        <Icon name={isMuted ? "volumeOff" : "volume"} size={18} />
+      </button>
+    </div>
+  )
+
   return (
     <Container className={embedded ? "analysis-video-review" : "review-page page-shell"}>
       {!embedded && <><header className="app-header">
@@ -935,7 +894,7 @@ export function AnswerReview({ session, answers, onAnalyze, embedded = false, ac
         <p>5개 질문과 답변 영상을 확인한 뒤 분석을 시작해 주세요.</p>
       </div></>}
 
-      <div className="review-layout">
+      <div className={embedded ? "review-layout analysis-review-layout" : "review-layout"}>
         <section className="review-viewer card">
           <div className="review-question">
             <div>
@@ -945,7 +904,7 @@ export function AnswerReview({ session, answers, onAnalyze, embedded = false, ac
             <h2 ref={titleRef}>{questions[selected].question}</h2>
           </div>
 
-          <div className="review-player">
+          <div className="review-player" style={{ "--review-video-ratio": ratio } as CSSProperties}>
             <div className="review-player__stage" style={{ aspectRatio: ratio }}>
               <video key={item.id} ref={videoRef} src={videoUrl} className="review-saved-video"
                 playsInline preload="metadata" muted={isMuted} aria-label={`${selected + 1}번 저장된 답변 영상`}
@@ -968,85 +927,20 @@ export function AnswerReview({ session, answers, onAnalyze, embedded = false, ac
                   <Icon name="play" size={24} />
                 </button>
               )}
+              {embedded && playbackControls}
             </div>
 
-            <div className="review-player__controls">
-              <button
-                aria-label={isPlaying ? "영상 일시정지" : "영상 재생"}
-                onClick={togglePlayback}
-                type="button"
-              >
-                <Icon name={isPlaying ? "pause" : "play"} size={18} />
-              </button>
-              <input
-                aria-label="영상 재생 위치"
-                max={Math.max(duration, 0.1)} step="0.01"
-                min="0"
-                onChange={(event) => {
-                  const position = Number(event.target.value)
-                  if (videoRef.current) videoRef.current.currentTime = position
-                  setProgress(position)
-                }}
-                style={
-                  {
-                    "--video-progress": `${duration ? Math.min(100, progress / duration * 100) : 0}%`,
-                  } as React.CSSProperties
-                }
-                type="range"
-                value={Math.min(progress, Math.max(duration, 0.1))}
-              />
-              <span aria-label="영상 길이">
-                {formatTime(progress)} / {formatTime(duration)}
-              </span>
-              <button
-                aria-label={isMuted ? "영상 소리 켜기" : "영상 소리 끄기"}
-                onClick={() => setIsMuted((value) => !value)}
-                type="button"
-              >
-                <Icon name={isMuted ? "volumeOff" : "volume"} size={18} />
-              </button>
-            </div>
+            {!embedded && playbackControls}
           </div>
 
-          <div className="review-demo-note">
+          {(videoError || !embedded) && <div className="review-demo-note">
             {videoError ? <><p role="alert">{videoError}</p><button type="button" onClick={() => {
               setVideoError(""); setLoaded(false); videoRef.current?.load()
             }}>다시 불러오기</button></> : "제출한 답변 영상을 확인할 수 있어요."}
-          </div>
+          </div>}
         </section>
 
-        <aside className="review-list card" aria-label="제출한 답변 목록">
-          <div className="review-list__heading">
-            <span>제출한 답변</span>
-            <strong>{answers.length} / {questions.length}</strong>
-          </div>
-          <div className="review-list__items">
-            {questions.map((item, index) => (
-              <button
-                aria-current={selected === index ? "true" : undefined}
-                className={`review-list-item ${
-                  selected === index ? "review-list-item--selected" : ""
-                }`}
-                key={item.id}
-                onClick={() => selectQuestion(index)}
-                type="button"
-              >
-                <span className="review-list-item__number">
-                  {String(index + 1).padStart(2, "0")}
-                </span>
-                <span className="review-list-item__content">
-                  <small>{item.category}</small>
-                  <strong>{item.question}</strong>
-                  <span>
-                    <Icon name="check" size={12} />
-                    제출 완료
-                  </span>
-                </span>
-                <Icon name="chevron" size={16} />
-              </button>
-            ))}
-          </div>
-        </aside>
+        <ReviewQuestionList questions={questions} selected={selected} onSelect={selectQuestion} standalone={!embedded} />
       </div>
 
       {!embedded && <div className="review-footer">
@@ -1068,36 +962,38 @@ export function AnswerReview({ session, answers, onAnalyze, embedded = false, ac
   )
 }
 
-export function Analysis({ error, onRetry, session, transcripts, answers = [], result = null, feedbackLoading = false, feedbackError = "", onFeedbackRetry }: {
+export function Analysis({ error, onRetry, session, transcripts, answers = [], result = null, feedbackLoading = false, feedbackError = "", onFeedbackRetry, onHome, initialTab = "videos", expandCorrectionExample = false }: {
   error: string; onRetry: () => void
   session: InterviewSession; transcripts: InterviewTranscripts | null; answers?: SubmittedAnswer[]
-  result?: InterviewResult | null; feedbackLoading?: boolean; feedbackError?: string; onFeedbackRetry?: () => void
+  result?: ResultSource | null; feedbackLoading?: boolean; feedbackError?: string; onFeedbackRetry?: () => void
+  onHome?: () => void
+  initialTab?: "videos" | "texts" | "results"
+  expandCorrectionExample?: boolean
 }) {
   const [selected, setSelected] = useState(0)
-  const [tab, setTab] = useState<"videos" | "texts" | "results">("videos")
+  const [tab, setTab] = useState(initialTab)
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
+  const issue = error || feedbackError
+  const retry = error ? onRetry : onFeedbackRetry
   const tabs = [
-    { id: "videos", label: "답변 영상 확인", icon: "camera", ready: true },
-    { id: "texts", label: "답변 텍스트 확인", icon: "mic", ready: !!transcripts },
-    { id: "results", label: "결과 확인", icon: "spark", ready: !!result },
+    { id: "videos", label: "영상", icon: "camera", status: "" },
+    { id: "texts", label: "답변 텍스트", icon: "mic", status: transcripts ? "" : error ? "변환 실패" : "준비 중" },
+    { id: "results", label: "결과", icon: "spark", status: issue ? "다시 시도" : result && !feedbackLoading ? "" : "준비 중" },
   ] as const
   const item = session.questions[selected]
   const text = transcripts?.answers.find(answer => answer.question_id === item.id)?.transcript ?? ""
-  const status = error ? "분석을 완료하지 못했어요. 저장된 답변은 계속 확인할 수 있어요."
-    : result ? (feedbackLoading ? "영상 분석이 완료됐어요. AI 피드백을 작성하고 있어요." : "분석이 완료됐어요. 결과 확인 탭에서 확인해 주세요.")
-    : transcripts ? "텍스트 변환이 완료됐어요. 영상을 분석하고 있어요."
-    : "답변을 텍스트로 변환하고 있어요. 기다리는 동안 영상을 확인해 보세요."
+  const status = feedbackLoading ? "피드백 작성 중" : result ? "분석 완료" : transcripts ? "영상 분석 중" : "텍스트 변환 중"
   return (
     <main className="analysis-page analysis-wait-page page-shell">
-      <header className="app-header"><Brand compact /><SimulationBadge>답변 및 결과 확인</SimulationBadge></header>
+      <header className="app-header"><Brand compact onHome={onHome} /></header>
       <section className="analysis-wait-heading">
         <span className="step-label">INTERVIEW ANALYSIS</span>
-        <h1>답변을 확인하는 동안 분석을 진행할게요</h1>
-        <p>탭을 눌러 제출한 영상과 답변 텍스트, 분석 결과를 자유롭게 확인해 보세요.</p>
+        <h1>면접 답변 확인</h1>
       </section>
-      <div className={`analysis-status${error ? " analysis-status--error" : ""}`} role="status" aria-live="polite" aria-atomic="true">
-        {!error && !result ? <span className="analysis-spinner" aria-hidden="true" /> : <Icon name={error ? "refresh" : "check"} size={18} />}
-        <p>{status}</p>
+      <div className={`analysis-status${issue ? " analysis-error analysis-status--error" : ""}`}>
+        {issue || status === "분석 완료" ? <Icon name={issue ? "refresh" : "check"} size={18} /> : <span className="analysis-spinner" aria-hidden="true" />}
+        <p role={issue ? "alert" : "status"} aria-atomic="true">{issue || status}</p>
+        {issue && retry && <div className="analysis-actions"><Button onClick={retry} variant="secondary">다시 시도</Button></div>}
       </div>
       <div className="analysis-tabs" role="tablist" aria-label="답변과 결과 확인">
         {tabs.map((item, index) => <button key={item.id} id={`analysis-tab-${item.id}`} type="button" role="tab"
@@ -1109,28 +1005,30 @@ export function Analysis({ error, onRetry, session, transcripts, answers = [], r
               : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : -1
             if (target < 0) return
             event.preventDefault(); setTab(tabs[target].id); tabRefs.current[target]?.focus()
-          }}><Icon name={item.icon} size={18} /><span>{item.label}</span><small>{item.ready ? "확인 가능" : "준비 중"}</small></button>)}
+          }}><Icon name={item.icon} size={18} /><span>{item.label}</span>
+          {item.status && <small>{item.status}</small>}</button>)}
       </div>
-      {transcripts?.is_dummy && <div className="demo-notice"><Icon name="spark" /><p>화면 확인용 테스트 답변입니다. 실제 STT 결과가 아니에요.</p></div>}
-      {error && <div className="analysis-error card"><p role="alert">{error}</p><div className="analysis-actions"><Button onClick={onRetry}>분석 다시 요청하기</Button></div></div>}
+      {tab !== "results" && transcripts?.is_dummy && <div className="demo-notice"><Icon name="spark" /><p>화면 확인용 테스트 답변입니다. 실제 STT 결과가 아니에요.</p></div>}
       <div id="analysis-panel-videos" role="tabpanel" aria-labelledby="analysis-tab-videos" hidden={tab !== "videos"} tabIndex={0}>
         <AnswerReview session={session} answers={answers} embedded active={tab === "videos"} selectedQuestion={selected} onSelectQuestion={setSelected} />
       </div>
       <div id="analysis-panel-texts" role="tabpanel" aria-labelledby="analysis-tab-texts" hidden={tab !== "texts"} tabIndex={0}>
-        {transcripts ? <div className="analysis-transcript-layout">
+        {transcripts ? <div className="review-layout analysis-review-layout">
           <section className="card analysis-transcript-viewer" aria-label="질문별 답변 텍스트">
             <span className="section-kicker">QUESTION {String(selected + 1).padStart(2, "0")} · {item.category}</span>
             <h2>{item.question}</h2>
-            <section className="answer-transcript"><h3>내 답변 텍스트</h3><p lang={text.trim() ? "en" : "ko"}>{text.trim() ? text : "인식된 답변 텍스트가 없어요."}</p><small>음성을 자동으로 옮긴 텍스트로, 실제 발화와 다를 수 있어요.</small></section>
+            <section className="answer-transcript">
+              <h3>내 답변 텍스트</h3>
+              <p lang={text.trim() ? "en" : "ko"}>{text.trim() ? text : "인식된 답변 텍스트가 없어요."}</p>
+              <small>음성을 자동으로 옮긴 텍스트로, 실제 발화와 다를 수 있어요.</small>
+            </section>
           </section>
-          <aside className="card analysis-transcript-list" aria-label="확인할 답변 선택">
-            <h2>제출한 답변 <small>{session.questions.length} / {session.questions.length}</small></h2>
-            {session.questions.map((question, index) => <button key={question.id} type="button" aria-current={selected === index ? "true" : undefined} onClick={() => setSelected(index)}><span>{String(index + 1).padStart(2, "0")}</span><div><small>{question.category}</small><strong>{question.question}</strong></div><Icon name="chevron" size={16} /></button>)}
-          </aside>
+          <ReviewQuestionList questions={session.questions} selected={selected} onSelect={setSelected} />
         </div> : <section className="card analysis-stt-wait"><Icon name="mic" size={28} /><h2>{error ? "답변 텍스트를 준비하지 못했어요" : "답변 텍스트를 준비하고 있어요"}</h2><p>{error ? "분석을 다시 요청하거나 영상 확인 탭에서 제출한 답변을 확인해 주세요." : "텍스트 변환이 완료되면 이곳에서 질문별 답변을 확인할 수 있어요."}</p></section>}
       </div>
       <div id="analysis-panel-results" role="tabpanel" aria-labelledby="analysis-tab-results" hidden={tab !== "results"} tabIndex={0}>
-        {result ? <Results result={result} session={session} embedded feedbackLoading={feedbackLoading} feedbackError={feedbackError} onFeedbackRetry={onFeedbackRetry} />
+        {result ? <Results result={result} session={session} embedded feedbackLoading={feedbackLoading}
+          active={tab === "results"} expandCorrectionExample={expandCorrectionExample} />
           : <section className="card analysis-stt-wait"><Icon name="spark" size={28} /><h2>{error ? "분석 결과를 준비하지 못했어요" : "아직 분석 결과를 준비하고 있어요"}</h2><p>{error ? "저장된 답변은 유지돼요. 위의 버튼으로 분석을 다시 요청해 주세요." : "분석이 완료되면 이 탭에서 결과를 확인할 수 있어요. 기다리는 동안 영상과 텍스트를 살펴보세요."}</p></section>}
       </div>
     </main>
@@ -1266,11 +1164,24 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: "smooth" })
   }, [screen])
 
-  if (import.meta.env.DEV && new URLSearchParams(window.location.search).get("preview") === "recorded-feedback") {
-    return <SavedFeedbackPreview sessionId={new URLSearchParams(window.location.search).get("session") || ""} />
-  }
-  if (import.meta.env.DEV && new URLSearchParams(window.location.search).get("preview") === "feedback") {
-    return <FeedbackResults result={previewResult} session={previewSession} />
+  if (import.meta.env.DEV) {
+    const preview = new URLSearchParams(window.location.search)
+    if (preview.get("preview") === "recorded-feedback") {
+      return <SavedFeedbackPreview sessionId={preview.get("session") || ""} />
+    }
+    if (preview.get("preview") === "feedback") {
+      const tab = preview.get("tab")
+      if (tab === "results" || tab === "texts") {
+        const transcripts = {
+          session_id: previewSession.id,
+          is_dummy: true,
+          answers: previewResult.videos.map(({ question_id, transcript }) => ({ question_id, transcript })),
+        }
+        return <Analysis session={previewSession} result={previewResult} transcripts={transcripts}
+          initialTab={tab} expandCorrectionExample error="" onRetry={() => {}} />
+      }
+      return <FeedbackResults result={previewResult} session={previewSession} expandCorrectionExample />
+    }
   }
 
   return (
@@ -1297,7 +1208,7 @@ export default function App() {
       )}
       {screen === "analysis" && session && (
         <Analysis key={session.id} session={session} answers={submittedAnswers} transcripts={analysisTexts} result={analysisResult}
-          error={analysisError} onRetry={startAnalysis} feedbackLoading={feedbackLoading} feedbackError={feedbackError} onFeedbackRetry={loadFeedback} />
+          error={analysisError} onRetry={startAnalysis} feedbackLoading={feedbackLoading} feedbackError={feedbackError} onFeedbackRetry={loadFeedback} onHome={goHome} />
       )}
     </>
   )

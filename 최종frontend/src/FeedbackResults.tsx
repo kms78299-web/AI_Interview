@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react"
+import { AnswerTranscript } from "./AnswerTranscript"
 import { answerVideoUrl, type InterviewSession } from "./interviewApi"
 import "./feedbackResults.css"
 
 type Ref = { question_id: string; segment_id: string | number }
 type Clip = Ref & { start: number; end: number; playback_start: number; playback_end: number }
 type Item = { modality: string; feedback: string; suggestion: string | null; evidence: Ref[] }
-type Content = { question_id: string; status: string; content_band?: "상" | "중" | "하" | null; coaching_feedback?: string; summary?: string; revision_guide?: string; relevance: { rating: string; reason: string }; specificity: string; accuracy: { status: string; reason: string }; strength: string | null; improvement: string | null }
+type Content = { question_id: string; status: string; content_band?: "상" | "중" | "하" | null; coaching_feedback?: string; summary?: string; revision_guide?: string; corrections?: unknown; relevance: { rating: string; reason: string }; specificity: string; accuracy: { status: string; reason: string }; strength: string | null; improvement: string | null }
 export type FeedbackReport = {
   schema_version: string; session_id: string; is_dummy?: boolean; status: string
   overall_band: "상" | "중" | "하" | null; band_reason: string; summary: string
@@ -15,7 +16,7 @@ export type FeedbackReport = {
 }
 type LegacyVideo = { question_id: string; transcript: string; feedback?: { content_rating: string; content_reason: string; text: { strength: string; improvement: string } } | null }
 export type ResultSource = { session_id: string; is_dummy: boolean; videos: LegacyVideo[]; feedback_v1?: unknown }
-type Props = { result: ResultSource; session: InterviewSession; embedded?: boolean; feedbackLoading?: boolean; feedbackError?: string; onFeedbackRetry?: () => void }
+type Props = { result: ResultSource; session: InterviewSession; embedded?: boolean; feedbackLoading?: boolean; feedbackError?: string; onFeedbackRetry?: () => void; active?: boolean; expandCorrectionExample?: boolean }
 const object = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x)
 const text = (x: unknown): x is string => typeof x === "string"
 const nullableText = (x: unknown) => x === null || text(x)
@@ -57,6 +58,13 @@ export function getPreviewWindow(clip: Pick<Clip, "playback_start" | "playback_e
   return { start: clip.playback_start, end: Math.min(clip.playback_end, clip.playback_start + 5) }
 }
 
+function formatClipTime(seconds: number) {
+  const tenths = Math.round(seconds * 10)
+  const minutes = String(Math.floor(tenths / 600)).padStart(2, "0")
+  const wholeSeconds = String(Math.floor(tenths / 10) % 60).padStart(2, "0")
+  return `${minutes}:${wholeSeconds}${tenths % 10 ? `.${tenths % 10}` : ""}`
+}
+
 function RepresentativeVideo({ clip, session, demo, title }: { clip: Clip; session: InterviewSession; demo: boolean; title: string }) {
   const [error, setError] = useState("")
   const video = useRef<HTMLVideoElement>(null)
@@ -86,7 +94,7 @@ function RepresentativeVideo({ clip, session, demo, title }: { clip: Clip; sessi
     void element.play().catch(() => setError("재생 버튼을 눌러 영상을 확인해 주세요."))
   }
   return <div className="fr-evidence">
-    <div className="fr-evidence-heading"><strong>대표 장면 · {(window.end - window.start).toFixed(0)}초</strong><small>{question?.order}번 답변 · {window.start.toFixed(1)}–{window.end.toFixed(1)}초</small></div>
+    <div className="fr-evidence-heading"><strong>근거 장면</strong><small>{question?.order}번 답변 · {formatClipTime(window.start)}–{formatClipTime(window.end)}</small></div>
     <div className="fr-player">
       {demo ? <div className="fr-player-demo"><span aria-hidden="true">▷</span><strong>대표 장면 미리보기</strong><p>예시 구간입니다. 실제 녹화 영상은 연결하지 않았어요.</p></div>
         : <video ref={video} key={`${clip.question_id}-${clip.segment_id}`} controls playsInline preload="metadata"
@@ -102,39 +110,59 @@ function RepresentativeVideo({ clip, session, demo, title }: { clip: Clip; sessi
           onTimeUpdate={e => { if (e.currentTarget.currentTime >= window.end) stop(e.currentTarget) }}
           onError={() => setError("근거 영상을 불러오지 못했어요. 잠시 후 다시 열어 주세요.")} />}
       {error && <p role="alert">{error}<button type="button" onClick={() => { if (video.current) { setError(""); start(video.current) } }}>다시 재생하기</button></p>}
-      <small>대표 장면 · {question?.question}</small>
-      {!demo && <button type="button" className="fr-replay" onClick={() => { if (video.current) { setError(""); start(video.current) } }}>↻ {(window.end - window.start).toFixed(0)}초 다시 보기</button>}
+      <small lang="en">{question?.question}</small>
+      {!demo && <button type="button" className="fr-replay" onClick={() => { if (video.current) { setError(""); start(video.current) } }}>이 구간 다시 보기</button>}
     </div>
   </div>
 }
 
-export function FeedbackResults({ result, session, embedded = false, feedbackLoading = false, feedbackError = "", onFeedbackRetry }: Props) {
+export function FeedbackResults({ result, session, embedded = false, feedbackLoading = false, feedbackError = "", onFeedbackRetry, active = true, expandCorrectionExample = false }: Props) {
   const report = readFeedbackReport(result.feedback_v1, session)
   const demo = result.is_dummy || report?.is_dummy === true
   const pending = feedbackLoading ? "종합 피드백을 작성하고 있어요." : "세션 전체를 검토한 종합 피드백이 아직 준비되지 않았어요."
-  const renderItems = (items: Item[], kind: "strength" | "improvement") => items.map((entry, index) => {
-    const clip = entry.evidence.map(ref => report?.evidence_segments.find(c => c.question_id === ref.question_id && c.segment_id === ref.segment_id)).find((c): c is Clip => !!c)
-    return <article className={`fr-observation fr-observation--${kind}`} key={`${kind}-${index}`}>
-      <span className="fr-tag">{entry.modality === "video" ? "비디오" : entry.modality === "audio" ? "오디오" : "비디오 · 오디오"}</span>
-      <p>{entry.feedback}</p>{entry.suggestion && <div className="fr-suggestion">{entry.suggestion}</div>}
-      {clip && <RepresentativeVideo clip={clip} session={session} demo={demo} title={kind === "strength" ? "좋은 점" : "개선점"} />}
+  const OverallHeading = embedded ? "h2" : "h1"
+  const findClip = (entry: Item) => entry.evidence.map(ref => report?.evidence_segments.find(c => c.question_id === ref.question_id && c.segment_id === ref.segment_id)).find((c): c is Clip => !!c)
+  const improvements = report?.delivery_feedback.improvements ?? []
+  const priority = improvements.find(entry => entry.suggestion?.trim() && findClip(entry))
+    ?? improvements.find(entry => entry.suggestion?.trim())
+  const practice = priority?.suggestion?.trim()
+    || report?.answer_feedback.find(answer => answer.revision_guide?.trim())?.revision_guide?.trim()
+  const renderItems = (items: Item[], title: string) => items.map((entry, index) => {
+    const clip = findClip(entry)
+    return <article className="fr-card fr-observation fr-clip-layout" key={index}>
+      <div className="fr-clip-copy">
+        <span className="fr-tag">{entry.modality === "video" ? "영상" : entry.modality === "audio" ? "음성" : "음성 · 영상"}</span>
+        <p>{entry.feedback}</p>
+        {entry !== priority && entry.suggestion && <div className="fr-suggestion">{entry.suggestion}</div>}
+      </div>
+      {clip && <RepresentativeVideo clip={clip} session={session} demo={demo} title={title} />}
     </article>
   })
   const body = <>
-    {!embedded && <header className="fr-header"><a href="/">English Interview</a><span>면접 피드백</span></header>}
-    <div className="fr-title"><span className="fr-kicker">INTERVIEW FEEDBACK</span><h1>이번 면접을 돌아볼까요?</h1><p>전체 피드백부터 답변별 내용까지, 차근차근 살펴보세요.</p></div>
-    {demo && <div className="fr-demo" role="note">화면 확인용 예시입니다. 아래 평가와 근거 구간은 실제 분석 결과가 아니에요.</div>}
+    {!embedded && <header className="fr-header"><a className="brand brand--compact" href="/" aria-label="English Interview 홈으로"><span className="brand__mark" aria-hidden="true">E</span><span>English Interview</span></a><span>면접 피드백</span></header>}
+    <section className="fr-card fr-overall" aria-labelledby="fr-overall-heading">
+      <div className="fr-overall-heading">
+        <OverallHeading id="fr-overall-heading" className="fr-section-heading">종합 평가</OverallHeading>
+        {demo && <span className="fr-demo" role="note">화면 확인용 예시</span>}
+      </div>
+      <div className="fr-overall-content">
+        <span className="fr-band"><small>등급</small><strong>{report ? report.overall_band ?? "자료 부족" : feedbackLoading ? "작성 중" : "평가 대기"}</strong></span>
+        <p>{report?.band_reason || report?.summary || pending}</p>
+      </div>
+    </section>
+    {practice && <section className="fr-card fr-practice" aria-labelledby="fr-practice-heading">
+      <h2 className="fr-section-heading" id="fr-practice-heading">다음 연습에서 바꿀 한 가지</h2>
+      <p className="fr-practice-advice">{practice}</p>
+    </section>}
     {feedbackError && <div className="fr-message" role="alert">{feedbackError}{onFeedbackRetry && <button type="button" onClick={onFeedbackRetry}>피드백 다시 요청하기</button>}</div>}
     {!report && result.feedback_v1 != null && <p className="fr-message" role="alert">종합 피드백 형식이 맞지 않아 표시하지 못했어요. 답변 텍스트는 아래에서 확인할 수 있어요.</p>}
-    <section className="fr-card fr-overall" aria-labelledby="fr-overall-heading"><div className="fr-section-title"><span>01</span><div><small>OVERALL</small><h2 id="fr-overall-heading">전체 피드백</h2></div></div>
-      <div className="fr-overall-content"><div className="fr-band"><small>전반적인 평가</small><strong>{report?.overall_band ?? (feedbackLoading ? "작성 중" : "평가 대기")}</strong></div><div><h3>{report?.band_reason || pending}</h3>{report?.summary && <p>{report.summary}</p>}{report && report.overall_band === null && <p>평가 자료가 부족해 상·중·하 판단을 유보했어요.</p>}</div></div>
-    </section>
-    <section className="fr-card" aria-labelledby="fr-delivery-heading"><div className="fr-section-title"><span>02</span><div><small>VIDEO & AUDIO</small><h2 id="fr-delivery-heading">비디오 · 오디오 피드백</h2></div></div>
+    <section className="fr-delivery" aria-labelledby="fr-delivery-heading"><h2 className="fr-section-heading" id="fr-delivery-heading">음성·영상 피드백</h2>
       <p className="fr-section-description">{report?.delivery_feedback.summary || "다섯 답변의 말하기와 영상 표현을 함께 살펴보고, 특징이 잘 드러나는 대표 장면을 연결해요."}</p>
-      <div className="fr-delivery-grid"><div><h3 className="fr-column-heading">좋은 점</h3>{report?.delivery_feedback.strengths.length ? renderItems(report.delivery_feedback.strengths, "strength") : <p className="fr-empty">{report ? "확인된 강점 피드백이 없어요." : pending}</p>}</div><div><h3 className="fr-column-heading">개선점</h3>{report?.delivery_feedback.improvements.length ? renderItems(report.delivery_feedback.improvements, "improvement") : <p className="fr-empty">{report ? "확인된 개선 피드백이 없어요." : pending}</p>}</div></div>
+      <div><h3 className="fr-column-heading">좋았던 점</h3>{report?.delivery_feedback.strengths.length ? renderItems(report.delivery_feedback.strengths, "좋았던 점") : <p className="fr-empty">{report ? "확인된 강점 피드백이 없어요." : pending}</p>}</div>
+      <div><h3 className="fr-column-heading">개선해야 할 점</h3>{improvements.length ? renderItems(improvements, "개선해야 할 점") : <p className="fr-empty">{report ? "확인된 개선 피드백이 없어요." : pending}</p>}</div>
     </section>
-    <section aria-labelledby="fr-content-heading"><div className="fr-section-title fr-section-title--outside"><span>03</span><div><small>ANSWER CONTENT</small><h2 id="fr-content-heading">답변별 텍스트 피드백</h2></div></div><p className="fr-section-description">질문에 맞게 답했는지 확인하고, 답변의 내용을 다듬어 보세요.</p>
-      <div className="fr-answers">{session.questions.map(question => {
+    <section aria-labelledby="fr-content-heading"><h2 className="fr-section-heading" id="fr-content-heading">질문별 피드백</h2>
+      <ol className="fr-answer-list card" role="list">{session.questions.map((question, index) => {
         const content = report?.answer_feedback.find(a => a.question_id === question.id)
         const video = result.videos.find(v => v.question_id === question.id)
         const legacy = video?.feedback
@@ -142,12 +170,33 @@ export function FeedbackResults({ result, session, embedded = false, feedbackLoa
           content?.summary || content?.strength || legacy?.text.strength || legacy?.content_reason,
           content?.revision_guide || content?.improvement || content?.specificity || legacy?.text.improvement,
         ].filter((value, index, values) => value?.trim() && values.indexOf(value) === index).join(" ")
-        return <article className="fr-card fr-answer" key={question.id}><div className="fr-question"><span>{String(question.order).padStart(2, "0")}</span><div><small>{question.category}</small><h3 lang="en">{question.question}</h3></div></div>
-          <div className="fr-answer-overview"><div className="fr-answer-rating"><small>답변 내용 평가</small><span>{content?.content_band ?? (content?.status === "insufficient_data" ? "자료 부족" : "평가 대기")}</span></div><p className="fr-coaching-paragraph">{coaching || (feedbackLoading ? "답변 내용을 검토하고 있어요." : "내용 피드백이 아직 준비되지 않았어요.")}</p></div>
-          {content?.accuracy.status === "contradicted" && <p className="fr-message">{content.accuracy.reason}</p>}
-          <details className="fr-transcript"><summary>전체 답변 텍스트 확인 <span aria-hidden="true">⌄</span></summary><div><p lang={video?.transcript.trim() ? "en" : "ko"}>{video?.transcript.trim() || "인식된 답변 텍스트가 없어요."}</p><small>음성을 자동으로 옮긴 텍스트로 실제 발화와 다를 수 있어요.</small></div></details>
-        </article>
-      })}</div>
+        const keyAdvice = content?.revision_guide?.trim() || content?.improvement?.trim() || coaching
+        const rating = content?.content_band ?? (content?.status === "insufficient_data" ? "자료 부족" : "평가 대기")
+        const expandExample = expandCorrectionExample && index === 0
+        return <li key={question.id}>
+          <details className="fr-answer" open={expandExample || undefined} onToggle={event => {
+            if (!event.currentTarget.open) event.currentTarget.querySelector<HTMLVideoElement>(".transcript-correction video")?.pause()
+          }}>
+            <summary>
+              <span className="fr-answer-number">{String(question.order).padStart(2, "0")}</span>
+              <span className="fr-answer-copy">
+                <small>{question.category}</small>
+                <strong lang="en">{question.question}</strong>
+                <span>{keyAdvice || (feedbackLoading ? "답변 내용을 검토하고 있어요." : "내용 피드백이 아직 준비되지 않았어요.")}</span>
+              </span>
+              <span className="fr-answer-rating" aria-label={`답변 내용 평가 ${rating}`}>{rating}</span>
+              <span className="fr-answer-chevron" aria-hidden="true" />
+            </summary>
+            <div className="fr-transcript">
+              {content?.accuracy.status === "contradicted" && <p className="fr-message">{content.accuracy.reason}</p>}
+              {coaching && coaching !== keyAdvice && <><h3>상세 피드백</h3><p>{coaching}</p></>}
+              <AnswerTranscript transcript={video?.transcript ?? ""} corrections={content?.corrections}
+                sessionId={session.id} questionId={question.id} demo={demo} pending={feedbackLoading}
+                activePanel={active} expandExample={expandExample} />
+            </div>
+          </details>
+        </li>
+      })}</ol>
     </section>
     {!!report?.limitations.length && <aside className="fr-limitations"><h2>확인해 주세요</h2><ul>{report.limitations.map((line, i) => <li key={i}>{line}</li>)}</ul></aside>}
   </>
