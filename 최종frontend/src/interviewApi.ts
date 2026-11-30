@@ -119,6 +119,36 @@ export async function fetchFeedback(session: InterviewSession, signal: AbortSign
   return readResult(body, session)
 }
 
+export async function fetchSavedAnalysis(sessionId: string, signal: AbortSignal) {
+  if (!/^[a-f0-9]{32}$/.test(sessionId)) throw new Error("올바른 면접 세션 주소가 필요해요.")
+  const response = await fetch(`/api/interviews/${sessionId}/result?include_recordings=true`, { cache: "no-store", signal })
+  const body: unknown = await response.json().catch(() => null)
+  if (!response.ok) throw new Error(isObject(body) && typeof body.detail === "string"
+    ? body.detail : "저장된 분석 결과를 불러오지 못했어요.")
+  if (!isObject(body) || !Array.isArray(body.videos) || body.videos.length !== interviewCategories.length
+    || !Array.isArray(body.recordings) || body.recordings.length !== body.videos.length) {
+    throw new Error("저장된 영상과 질문 정보를 불러오지 못했어요.")
+  }
+  const questions = body.videos.map((video: unknown, index): InterviewQuestion => {
+    if (!isObject(video) || typeof video.question_id !== "string" || !video.question_id
+      || typeof video.question !== "string" || !video.question
+      || typeof video.category !== "string") throw new Error("저장된 질문 정보가 올바르지 않아요.")
+    return { id: video.question_id, question: video.question, order: index + 1, categoryId: video.category,
+      category: interviewCategories.find(item => item.id === video.category)?.category ?? video.category }
+  })
+  const session = { id: sessionId, questions }
+  const result = readResult(body, session)
+  const answers = body.recordings.map((recording: unknown, index): SubmittedAnswer => {
+    if (!isObject(recording) || recording.question_id !== questions[index].id
+      || typeof recording.duration_seconds !== "number" || !Number.isFinite(recording.duration_seconds)
+      || recording.duration_seconds < 0) throw new Error("저장된 영상의 길이 정보가 올바르지 않아요.")
+    return { questionId: questions[index].id, duration: recording.duration_seconds }
+  })
+  const transcripts: InterviewTranscripts = { session_id: sessionId, is_dummy: result.is_dummy,
+    answers: result.videos.map(({ question_id, transcript }) => ({ question_id, transcript })) }
+  return { session, result, answers, transcripts }
+}
+
 export async function analyzeInterview(session: InterviewSession, signal: AbortSignal): Promise<InterviewResult> {
   const response = await fetch(`/api/interviews/${encodeURIComponent(session.id)}/analyze`, {
     method: "POST", signal,

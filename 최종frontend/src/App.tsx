@@ -2,13 +2,14 @@ import { FeedbackResults, type ResultSource } from "./FeedbackResults"
 import SavedFeedbackPreview from "./SavedFeedbackPreview"
 import { previewSession, previewResult } from "./feedbackPreview"
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from "react"
-import { createInterview, uploadAnswer, answerVideoUrl, analyzeInterview, fetchFeedback, type VideoResult, type ModelScore, transcribeInterview, type InterviewTranscripts, scoreMetrics, interviewCategories, type InterviewResult, type ModelScores, type InterviewQuestion, type InterviewSession, type SubmittedAnswer } from "./interviewApi"
+import { createInterview, uploadAnswer, answerVideoUrl, analyzeInterview, fetchFeedback, fetchSavedAnalysis, type VideoResult, type ModelScore, transcribeInterview, type InterviewTranscripts, scoreMetrics, interviewCategories, type InterviewResult, type ModelScores, type InterviewQuestion, type InterviewSession, type SubmittedAnswer } from "./interviewApi"
 import { createAnswerRecorder, type Recording } from "./answerRecorder"
 import { useInterviewDevices, type InterviewDevices } from "./useInterviewDevices"
 import { CameraPreview, MicrophoneLevel, RecordedPreview } from "./DevicePreview"
 import { createQuestionNarration, type NarrationState } from "./questionNarration"
 
 type Screen = "home" | "guide" | "interview" | "analysis"
+type AnalysisTab = "videos" | "texts" | "results"
 type RecordingState = "ready" | "recording" | "processing" | "review"
 type IconName = "arrow" | "camera" | "cameraOff" | "check" | "chevron" | "clock" | "exit" | "mic" | "pause" | "play" | "profile" | "refresh" | "shield" | "spark" | "volume" | "volumeOff"
 
@@ -967,7 +968,7 @@ export function Analysis({ error, onRetry, session, transcripts, answers = [], r
   session: InterviewSession; transcripts: InterviewTranscripts | null; answers?: SubmittedAnswer[]
   result?: ResultSource | null; feedbackLoading?: boolean; feedbackError?: string; onFeedbackRetry?: () => void
   onHome?: () => void
-  initialTab?: "videos" | "texts" | "results"
+  initialTab?: AnalysisTab
   expandCorrectionExample?: boolean
 }) {
   const [selected, setSelected] = useState(0)
@@ -1036,6 +1037,32 @@ export function Analysis({ error, onRetry, session, transcripts, answers = [], r
 }
 
 export const Results = FeedbackResults
+
+function SavedAnalysis({ sessionId, initialTab }: { sessionId: string; initialTab: AnalysisTab }) {
+  const [data, setData] = useState<Awaited<ReturnType<typeof fetchSavedAnalysis>> | null>(null)
+  const [error, setError] = useState("")
+  const [attempt, setAttempt] = useState(0)
+  const retry = () => { setError(""); setAttempt(value => value + 1) }
+
+  useEffect(() => {
+    const request = new AbortController()
+    void fetchSavedAnalysis(sessionId, request.signal).then(result => {
+      if (!request.signal.aborted) setData(result)
+    }).catch(reason => {
+      if (!request.signal.aborted) setError(reason instanceof Error ? reason.message : "저장된 분석을 불러오지 못했어요.")
+    })
+    return () => request.abort()
+  }, [sessionId, attempt])
+
+  if (data) return <Analysis {...data} initialTab={initialTab} error="" onRetry={retry} />
+  return <main className="page-shell">
+    <header className="app-header"><Brand compact /></header>
+    <section className="card analysis-stt-wait">
+      <p role={error ? "alert" : "status"}>{error || "저장된 분석을 불러오고 있어요."}</p>
+      {error && <Button onClick={retry} variant="secondary">다시 불러오기</Button>}
+    </section>
+  </main>
+}
 
 export default function App() {
   const devices = useInterviewDevices()
@@ -1166,6 +1193,11 @@ export default function App() {
 
   if (import.meta.env.DEV) {
     const preview = new URLSearchParams(window.location.search)
+    if (preview.get("preview") === "saved-analysis") {
+      const sessionId = preview.get("session") || ""
+      const tab = preview.get("tab")
+      return <SavedAnalysis key={sessionId} sessionId={sessionId} initialTab={tab === "videos" || tab === "texts" ? tab : "results"} />
+    }
     if (preview.get("preview") === "recorded-feedback") {
       return <SavedFeedbackPreview sessionId={preview.get("session") || ""} />
     }

@@ -31,6 +31,8 @@ class FeedbackTests(unittest.TestCase):
             schema = payload["generationConfig"]["responseFormat"]["text"]["schema"]
             self.assertIn("answer_feedback", schema["required"])
             self.assertNotIn("content_rating", schema["required"])
+            accuracy = schema["properties"]["answer_feedback"]["items"]["properties"]["accuracy"]["properties"]["status"]
+            self.assertEqual(accuracy["enum"], ["unverified"])
             return response(sample_session_feedback())
         with patch.dict(os.environ, {"GEMINI_API_KEY": "test-secret"}), patch("gemini_feedback.urllib.request.urlopen", side_effect=fake) as call:
             self.assertEqual(generate_session_feedback(prompt), sample_session_feedback())
