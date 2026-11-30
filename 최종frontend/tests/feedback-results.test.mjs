@@ -30,6 +30,10 @@ test('대표 영상은 시작 시점부터 최대 5초로 제한하고 더 짧�
 test('새 화면 순서·대본 토글 5개·항상 보이는 대표 장면과 점수 제거', () => {
   const html = renderToStaticMarkup(createElement(FeedbackResults, { result: preview.previewResult, session: preview.previewSession }))
   const practice = html.indexOf('id="fr-practice-heading"')
+  const cover = html.indexOf('id="fr-report-title"')
+  assert.ok(cover >= 0 && cover < html.indexOf('id="fr-overall-heading"'))
+  assert.match(html, /class="fr-report-kicker" lang="en"/)
+  assert.match(html, /<dt>질문<\/dt><dd>5개<\/dd>/)
   assert.ok(practice > html.indexOf('id="fr-overall-heading"'))
   assert.ok(practice < html.indexOf('id="fr-delivery-heading"'))
   const summary = html.slice(html.indexOf('aria-labelledby="fr-overall-answers-heading"'), practice)
