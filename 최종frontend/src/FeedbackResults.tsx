@@ -157,7 +157,7 @@ export function FeedbackResults({ result, session, embedded = false, feedbackLoa
     {!embedded && <header className="fr-header"><a className="brand brand--compact" href="/" aria-label="English Interview 홈으로"><span className="brand__mark" aria-hidden="true"><img src="/logo.png" alt="" /></span><span>English Interview</span></a><span>면접 피드백</span></header>}
     <section className="fr-report-cover" aria-labelledby="fr-report-title">
       <div>
-        <span className="fr-report-kicker">ENGLISH INTERVIEW REPORT</span>
+        <span className="fr-report-kicker" lang="en">ENGLISH INTERVIEW REPORT</span>
         <ReportHeading id="fr-report-title" className="fr-report-title">면접 피드백 리포트</ReportHeading>
         <dl className="fr-report-meta">
           <div><dt>확인일</dt><dd>{today}</dd></div>
