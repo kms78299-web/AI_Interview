@@ -23,7 +23,7 @@ SESSION_OUTPUT_EXAMPLE = {
          "coaching_feedback": "좋았던 점을 짚고, 답변을 어떻게 재구성하거나 구체화할지 이어 쓰는 한 문단",
          "relevance": {"rating": "적절 | 부분적 | 부적절 | 평가불가", "reason": "..."},
          "specificity": "구체성 설명",
-         "accuracy": {"status": "supported | contradicted | unverified", "reason": "..."},
+         "accuracy": {"status": "unverified", "reason": "..."},
          "strength": "내용 강점 한 줄 또는 null", "improvement": "내용 개선점 한 줄 또는 null"}
     ],
     "delivery_feedback": {
@@ -140,7 +140,7 @@ def build_session_prompt(result, questions=None, reference=None, model_info="ful
         + ("음성·영상이나 예측 모델 인상은 반영하지 않는다. " if model_info == "full" else "음성·영상은 반영하지 않는다. ") +
         "coaching_feedback는 좋았던 점을 짚고 답변을 어떻게 재구성하거나 구체화할지 "
         "자연스럽게 이어 쓴 한 문단이다(제목을 붙여 나열하지 않는다). relevance는 질문에 직접 답했는지(적절/부분적/부적절, 대본이 비면 평가불가), "
-        "specificity는 구체적 사례나 근거가 있는지, accuracy는 대본만으로 사실 확인이 안 되면 unverified로 둔다. "
+        "specificity는 구체적 사례나 근거가 있는지, accuracy.status는 사실을 확인할 자료가 제공되지 않으므로 항상 unverified로 둔다(대본이 그럴듯해도 supported나 contradicted로 판단하지 않는다). "
         "대본이 있으면 짧거나 '질문을 이해하지 못했다'는 내용이어도 status=evaluated로 그 내용을 평가한다. "
         "인식된 대본이 없을 때만 status=insufficient_data, content_band=null, strength/improvement=null, relevance.rating=평가불가, accuracy.status=unverified로 쓰고, "
         "'답변하지 않았다'가 아니라 '인식된 대본이 없어 내용 평가를 유보한다'고 쓴다.",
