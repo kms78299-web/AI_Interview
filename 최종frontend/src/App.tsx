@@ -109,7 +109,7 @@ function Brand({ compact = false, onHome, disabled = false }: { compact?: boolea
   const content = (
     <>
       <span className="brand__mark" aria-hidden="true">
-        E
+        <img src="/logo.png" alt="" />
       </span>
       <span>English Interview</span>
     </>
