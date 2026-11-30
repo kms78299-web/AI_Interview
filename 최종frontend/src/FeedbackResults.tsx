@@ -122,10 +122,6 @@ export function FeedbackResults({ result, session, embedded = false, feedbackLoa
   const pending = feedbackLoading ? "종합 피드백을 작성하고 있어요." : "세션 전체를 검토한 종합 피드백이 아직 준비되지 않았어요."
   const ReportHeading = embedded ? "h2" : "h1"
   const overallBand = report ? report.overall_band ?? "자료 부족" : feedbackLoading ? "작성 중" : "평가 대기"
-  const ratingOf = (questionId: string) => {
-    const content = report?.answer_feedback.find(a => a.question_id === questionId)
-    return content?.content_band ?? (content?.status === "insufficient_data" ? "자료 부족" : "평가 대기")
-  }
   const today = new Date().toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric" })
   const findClip = (entry: Item) => entry.evidence.map(ref => report?.evidence_segments.find(c => c.question_id === ref.question_id && c.segment_id === ref.segment_id)).find((c): c is Clip => !!c)
   const improvements = report?.delivery_feedback.improvements ?? []
@@ -133,6 +129,19 @@ export function FeedbackResults({ result, session, embedded = false, feedbackLoa
     ?? improvements.find(entry => entry.suggestion?.trim())
   const practice = priority?.suggestion?.trim()
     || report?.answer_feedback.find(answer => answer.revision_guide?.trim())?.revision_guide?.trim()
+  const answerFeedback = session.questions.map(question => {
+    const content = report?.answer_feedback.find(answer => answer.question_id === question.id)
+    const video = result.videos.find(answer => answer.question_id === question.id)
+    const legacy = video?.feedback
+    const coaching = content?.coaching_feedback?.trim() || [
+      content?.summary || content?.strength || legacy?.text.strength || legacy?.content_reason,
+      content?.revision_guide || content?.improvement || content?.specificity || legacy?.text.improvement,
+    ].filter((value, index, values) => value?.trim() && values.indexOf(value) === index).join(" ")
+    const shortFeedback = content?.improvement?.trim() || content?.revision_guide?.trim()
+      || legacy?.text.improvement?.trim() || coaching
+    const rating = content?.content_band ?? (content?.status === "insufficient_data" ? "자료 부족" : "평가 대기")
+    return { question, content, video, coaching, shortFeedback, rating }
+  })
   const renderItems = (items: Item[], title: string) => items.map((entry, index) => {
     const clip = findClip(entry)
     return <article className="fr-card fr-observation fr-clip-layout" key={index}>
@@ -167,11 +176,13 @@ export function FeedbackResults({ result, session, embedded = false, feedbackLoa
       <div className="fr-overall-content">
         <p>{report?.band_reason || report?.summary || pending}</p>
       </div>
-      <ol className="fr-summary" aria-label="질문별 내용 평가 요약">
-        {session.questions.map(q => <li key={q.id}>
-          <span className="fr-summary__q">Q{q.order}</span>
-          <small>{q.category}</small>
-          <strong>{ratingOf(q.id)}</strong>
+      <h3 className="fr-summary-heading" id="fr-overall-answers-heading">질문별 요약</h3>
+      <ol className="fr-summary" aria-labelledby="fr-overall-answers-heading" role="list">
+        {answerFeedback.map(({ question, shortFeedback, rating }) => <li key={question.id}>
+          <span className="fr-summary__q">Q{question.order}</span>
+          <strong lang="en">{question.question}</strong>
+          <p>{shortFeedback || (feedbackLoading ? "답변 내용을 검토하고 있어요." : "내용 피드백이 아직 준비되지 않았어요.")}</p>
+          <span className="fr-answer-rating" aria-label={`답변 내용 평가 ${rating}`}>{rating}</span>
         </li>)}
       </ol>
     </section>
@@ -187,16 +198,7 @@ export function FeedbackResults({ result, session, embedded = false, feedbackLoa
       <div><h3 className="fr-column-heading">개선해야 할 점</h3>{improvements.length ? renderItems(improvements, "개선해야 할 점") : <p className="fr-empty">{report ? "확인된 개선 피드백이 없어요." : pending}</p>}</div>
     </section>
     <section aria-labelledby="fr-content-heading"><h2 className="fr-section-heading" id="fr-content-heading"><span className="fr-section-number" aria-hidden="true">03</span>질문별 피드백</h2>
-      <ol className="fr-answer-list card" role="list">{session.questions.map((question, index) => {
-        const content = report?.answer_feedback.find(a => a.question_id === question.id)
-        const video = result.videos.find(v => v.question_id === question.id)
-        const legacy = video?.feedback
-        const coaching = content?.coaching_feedback?.trim() || [
-          content?.summary || content?.strength || legacy?.text.strength || legacy?.content_reason,
-          content?.revision_guide || content?.improvement || content?.specificity || legacy?.text.improvement,
-        ].filter((value, index, values) => value?.trim() && values.indexOf(value) === index).join(" ")
-        const keyAdvice = content?.revision_guide?.trim() || content?.improvement?.trim() || coaching
-        const rating = ratingOf(question.id)
+      <ol className="fr-answer-list card" role="list">{answerFeedback.map(({ question, content, video, coaching, rating }, index) => {
         const expandExample = expandCorrectionExample && index === 0
         return <li key={question.id}>
           <details className="fr-answer" open={expandExample || undefined} onToggle={event => {
@@ -207,14 +209,13 @@ export function FeedbackResults({ result, session, embedded = false, feedbackLoa
               <span className="fr-answer-copy">
                 <small>{question.category}</small>
                 <strong lang="en">{question.question}</strong>
-                <span>{keyAdvice || (feedbackLoading ? "답변 내용을 검토하고 있어요." : "내용 피드백이 아직 준비되지 않았어요.")}</span>
               </span>
               <span className="fr-answer-rating" aria-label={`답변 내용 평가 ${rating}`}>{rating}</span>
               <span className="fr-answer-chevron" aria-hidden="true" />
             </summary>
             <div className="fr-transcript">
               {content?.accuracy.status === "contradicted" && <p className="fr-message">{content.accuracy.reason}</p>}
-              {coaching && coaching !== keyAdvice && <><h3>상세 피드백</h3><p>{coaching}</p></>}
+              {coaching && <><h3>상세 피드백</h3><p>{coaching}</p></>}
               <AnswerTranscript transcript={video?.transcript ?? ""} corrections={content?.corrections}
                 sessionId={session.id} questionId={question.id} demo={demo} pending={feedbackLoading}
                 activePanel={active} expandExample={expandExample} />
