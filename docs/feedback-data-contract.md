@@ -152,7 +152,7 @@ Occlusion 결과는 우선 ‘모델이 반응한 구간’이다. 그 자체만
 | 문항별 `revision_guide` | 이전 계약 호환용 수정 조언. coaching_feedback가 없을 때 요약과 합쳐 한 문단으로 표시 |
 | 문항별 `relevance` | `{rating, reason}`. rating: `적절` / `부분적` / `부적절` / `평가불가`. 내부 분석·이전 계약 호환용이며 화면 라벨로 사용하지 않음 |
 | 문항별 `specificity` | 구체성 설명 |
-| 문항별 `accuracy` | `{status, reason}`. status: `supported` / `contradicted` / `unverified` |
+| 문항별 `accuracy` | `{status, reason}`. 사실을 확인할 자료가 없으므로 status는 항상 `unverified`. `supported` / `contradicted`는 확인 자료(이력서 등)를 제공할 때 다시 사용 |
 | 문항별 `strength`, `improvement` | 이전 계약 호환용. 새 화면에는 좋은 점·보완할 점 별도 카드를 만들지 않음. 자료 부족 시 null |
 | `delivery_feedback` | 세션 전체 객체 하나. `summary`, `strengths`, `improvements` |
 | 전달 피드백 항목 | `modality`, `feedback`, `suggestion`, `scope`, `related_question_ids`, `evidence` |
