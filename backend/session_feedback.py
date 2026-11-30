@@ -29,7 +29,7 @@ ANSWER = obj({"question_id": STRING, "status": enum("evaluated", "insufficient_d
               "content_band": BAND, "coaching_feedback": STRING,
               "relevance": obj({"rating": enum("적절", "부분적", "부적절", "평가불가"), "reason": STRING}),
               "specificity": STRING,
-              "accuracy": obj({"status": enum("supported", "contradicted", "unverified"), "reason": STRING}),
+              "accuracy": obj({"status": enum("unverified"), "reason": STRING}),
               "strength": NULLABLE_STRING, "improvement": NULLABLE_STRING,
               "corrections": array(CORRECTION, maxItems=3)})
 SESSION_SCHEMA = obj({"status": enum("ready", "partial", "insufficient_data"), "overall_band": BAND,
