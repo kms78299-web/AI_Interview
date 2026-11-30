@@ -402,14 +402,23 @@ def gradio_predict(video_paths: list[Path], api_name: str, *extra):
 
 
 @app.get("/api/interviews/{session_id}/result")
-def get_interview_result(session_id: str) -> dict:
+def get_interview_result(session_id: str, include_recordings: bool = False) -> dict:
     if len(session_id) != 32 or any(character not in "0123456789abcdef" for character in session_id):
         raise HTTPException(status_code=404, detail="면접 세션을 찾을 수 없습니다.")
     result_path = UPLOAD_DIR / session_id / "result.json"
     if not result_path.is_file():
         raise HTTPException(status_code=404, detail="저장된 분석 결과가 없습니다.")
     with result_path.open(encoding="utf-8") as result_file:
-        return json.load(result_file)
+        result = json.load(result_file)
+    if include_recordings:
+        _, _, _, answers, paths = analysis_inputs(session_id)
+        if result.get("video_signature") != video_signature(paths):
+            raise HTTPException(status_code=409, detail="저장된 분석 결과와 현재 녹화가 일치하지 않아요.")
+        result["recordings"] = [
+            {"question_id": answer["question_id"], "duration_seconds": answer.get("duration_seconds")}
+            for answer in answers
+        ]
+    return result
 
 
 @app.get("/api/interviews/{session_id}/feedback-preview")
