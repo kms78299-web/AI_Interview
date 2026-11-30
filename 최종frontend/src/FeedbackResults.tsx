@@ -120,7 +120,13 @@ export function FeedbackResults({ result, session, embedded = false, feedbackLoa
   const report = readFeedbackReport(result.feedback_v1, session)
   const demo = result.is_dummy || report?.is_dummy === true
   const pending = feedbackLoading ? "종합 피드백을 작성하고 있어요." : "세션 전체를 검토한 종합 피드백이 아직 준비되지 않았어요."
-  const OverallHeading = embedded ? "h2" : "h1"
+  const ReportHeading = embedded ? "h2" : "h1"
+  const overallBand = report ? report.overall_band ?? "자료 부족" : feedbackLoading ? "작성 중" : "평가 대기"
+  const ratingOf = (questionId: string) => {
+    const content = report?.answer_feedback.find(a => a.question_id === questionId)
+    return content?.content_band ?? (content?.status === "insufficient_data" ? "자료 부족" : "평가 대기")
+  }
+  const today = new Date().toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric" })
   const findClip = (entry: Item) => entry.evidence.map(ref => report?.evidence_segments.find(c => c.question_id === ref.question_id && c.segment_id === ref.segment_id)).find((c): c is Clip => !!c)
   const improvements = report?.delivery_feedback.improvements ?? []
   const priority = improvements.find(entry => entry.suggestion?.trim() && findClip(entry))
@@ -139,16 +145,35 @@ export function FeedbackResults({ result, session, embedded = false, feedbackLoa
     </article>
   })
   const body = <>
-    {!embedded && <header className="fr-header"><a className="brand brand--compact" href="/" aria-label="English Interview 홈으로"><span className="brand__mark" aria-hidden="true">E</span><span>English Interview</span></a><span>면접 피드백</span></header>}
+    {!embedded && <header className="fr-header"><a className="brand brand--compact" href="/" aria-label="English Interview 홈으로"><span className="brand__mark" aria-hidden="true"><img src="/logo.png" alt="" /></span><span>English Interview</span></a><span>면접 피드백</span></header>}
+    <section className="fr-report-cover" aria-labelledby="fr-report-title">
+      <div>
+        <span className="fr-report-kicker">ENGLISH INTERVIEW REPORT</span>
+        <ReportHeading id="fr-report-title" className="fr-report-title">면접 피드백 리포트</ReportHeading>
+        <dl className="fr-report-meta">
+          <div><dt>확인일</dt><dd>{today}</dd></div>
+          <div><dt>질문</dt><dd>{session.questions.length}개</dd></div>
+        </dl>
+      </div>
+      <div className={`fr-report-grade${overallBand.length > 1 ? " fr-report-grade--text" : ""}`}>
+        <small>종합 평가</small><strong>{overallBand}</strong>
+      </div>
+    </section>
     <section className="fr-card fr-overall" aria-labelledby="fr-overall-heading">
       <div className="fr-overall-heading">
-        <OverallHeading id="fr-overall-heading" className="fr-section-heading">종합 평가</OverallHeading>
+        <h2 id="fr-overall-heading" className="fr-section-heading"><span className="fr-section-number" aria-hidden="true">01</span>종합 평가</h2>
         {demo && <span className="fr-demo" role="note">화면 확인용 예시</span>}
       </div>
       <div className="fr-overall-content">
-        <span className="fr-band"><small>등급</small><strong>{report ? report.overall_band ?? "자료 부족" : feedbackLoading ? "작성 중" : "평가 대기"}</strong></span>
         <p>{report?.band_reason || report?.summary || pending}</p>
       </div>
+      <ol className="fr-summary" aria-label="질문별 내용 평가 요약">
+        {session.questions.map(q => <li key={q.id}>
+          <span className="fr-summary__q">Q{q.order}</span>
+          <small>{q.category}</small>
+          <strong>{ratingOf(q.id)}</strong>
+        </li>)}
+      </ol>
     </section>
     {practice && <section className="fr-card fr-practice" aria-labelledby="fr-practice-heading">
       <h2 className="fr-section-heading" id="fr-practice-heading">다음 연습에서 바꿀 한 가지</h2>
@@ -156,12 +181,12 @@ export function FeedbackResults({ result, session, embedded = false, feedbackLoa
     </section>}
     {feedbackError && <div className="fr-message" role="alert">{feedbackError}{onFeedbackRetry && <button type="button" onClick={onFeedbackRetry}>피드백 다시 요청하기</button>}</div>}
     {!report && result.feedback_v1 != null && <p className="fr-message" role="alert">종합 피드백 형식이 맞지 않아 표시하지 못했어요. 답변 텍스트는 아래에서 확인할 수 있어요.</p>}
-    <section className="fr-delivery" aria-labelledby="fr-delivery-heading"><h2 className="fr-section-heading" id="fr-delivery-heading">음성·영상 피드백</h2>
+    <section className="fr-delivery" aria-labelledby="fr-delivery-heading"><h2 className="fr-section-heading" id="fr-delivery-heading"><span className="fr-section-number" aria-hidden="true">02</span>음성·영상 피드백</h2>
       <p className="fr-section-description">{report?.delivery_feedback.summary || "다섯 답변의 말하기와 영상 표현을 함께 살펴보고, 특징이 잘 드러나는 대표 장면을 연결해요."}</p>
       <div><h3 className="fr-column-heading">좋았던 점</h3>{report?.delivery_feedback.strengths.length ? renderItems(report.delivery_feedback.strengths, "좋았던 점") : <p className="fr-empty">{report ? "확인된 강점 피드백이 없어요." : pending}</p>}</div>
       <div><h3 className="fr-column-heading">개선해야 할 점</h3>{improvements.length ? renderItems(improvements, "개선해야 할 점") : <p className="fr-empty">{report ? "확인된 개선 피드백이 없어요." : pending}</p>}</div>
     </section>
-    <section aria-labelledby="fr-content-heading"><h2 className="fr-section-heading" id="fr-content-heading">질문별 피드백</h2>
+    <section aria-labelledby="fr-content-heading"><h2 className="fr-section-heading" id="fr-content-heading"><span className="fr-section-number" aria-hidden="true">03</span>질문별 피드백</h2>
       <ol className="fr-answer-list card" role="list">{session.questions.map((question, index) => {
         const content = report?.answer_feedback.find(a => a.question_id === question.id)
         const video = result.videos.find(v => v.question_id === question.id)
@@ -171,7 +196,7 @@ export function FeedbackResults({ result, session, embedded = false, feedbackLoa
           content?.revision_guide || content?.improvement || content?.specificity || legacy?.text.improvement,
         ].filter((value, index, values) => value?.trim() && values.indexOf(value) === index).join(" ")
         const keyAdvice = content?.revision_guide?.trim() || content?.improvement?.trim() || coaching
-        const rating = content?.content_band ?? (content?.status === "insufficient_data" ? "자료 부족" : "평가 대기")
+        const rating = ratingOf(question.id)
         const expandExample = expandCorrectionExample && index === 0
         return <li key={question.id}>
           <details className="fr-answer" open={expandExample || undefined} onToggle={event => {
