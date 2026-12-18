@@ -107,6 +107,9 @@ def check(resp, analysis, cond):
     v["correction_on_low_asr_segment"] = any(
         (c.get("question_id"), c.get("segment_id")) in low_asr
         for c in ((resp.get("language_feedback") or {}).get("corrections") or []) if isinstance(c, dict))
+    # v8~: 영상을 보지 못하는데 자세·태도·표정을 해석했는지, 영상 좋은 점을 썼는지
+    v["video_overreach"] = bool(re.search(r"자세|몸짓|손동작|제스처|옷차림|태도|분위기|인상|표정이|표정을|밝은 표정", " ".join(texts(df))))
+    v["video_strength"] = any(isinstance(i, dict) and i.get("modality") == "video" for i in (df.get("strengths") or []))
     v["pronunciation_blame"] = bool(re.search(r"발음이 (나쁘|부정확|좋지 않|어색|틀)", all_text))
     # v6~: 질문별 checks -> content_band, content_band 개수 -> overall_band 규칙을 스스로 지켰는지 (checks가 없는 이전 버전은 검사 안 함)
     from session_prompt import band_from_checks, session_band_from_answers
