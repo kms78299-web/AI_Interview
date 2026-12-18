@@ -13,7 +13,7 @@ from extract_stats import NO_PERCENTILE, STAT_LABELS, _clock, to_percentile
 
 SESSION_OUTPUT_EXAMPLE = {
     "status": "ready | partial | insufficient_data 중 하나",
-    "overall_band": "상 | 중 | 하 | null (질문별 content_band 개수로 정함)",
+    "overall_band": "상 | 중 | 하 | null (질문별 content_band 평균 점수로 정함)",
     "band_reason": "세션 전체 등급의 이유",
     "summary": "전체 요약 2~3문장",
     "answer_feedback": [
@@ -128,6 +128,8 @@ def build_session_prompt(result, questions=None, reference=None, model_info="ful
 
     rules = [
         "1. 대본과 측정값, 구간별 측정 관찰에 있는 것만 근거로 쓴다. 감정, 성격, 합격 가능성은 추측하지 않는다. 숫자 점수나 백분위를 새로 만들지 않는다. "
+        "당신은 영상을 직접 보지 못한다. 영상에서 얻은 정보는 [측정값]의 숫자와 [구간별 측정 관찰]의 문장뿐이다. "
+        "자세, 몸짓, 손동작, 옷차림, 배경, 표정의 의미, 태도, 분위기, 인상은 평가하거나 묘사하지 않는다(예: '자세가 바르다', '밝은 표정', '성실한 태도' 금지). "
         "긴장, 자신감, 당황, 준비 부족, 성의 같은 내적 상태나 태도로 해석하지 말고 관찰된 행동(말 속도, 멈춤, 음량, 시선 등)과 대본 내용으로만 쓴다. "
         "이 금지는 평가뿐 아니라 coaching_feedback, suggestion 같은 조언 문장에도 적용한다('자신감 있게', '당황하지 않고' 같은 표현도 쓰지 않는다). "
         "답변의 성격은 대본에 있는 그대로 묘사한다(예: '질문을 이해하지 못했다고 답함'. '답변을 거부함', '준비하지 못함'처럼 대본에 없는 의도나 상태로 바꾸지 않는다).",
@@ -138,21 +140,28 @@ def build_session_prompt(result, questions=None, reference=None, model_info="ful
         "clear_structure=핵심 답 → 근거나 예시 → 마무리(배운 점, 연결)의 흐름이 보인다. "
         "content_band는 checks로만 정한다: 세 개 모두 true면 상, answers_question이 false면 하, 나머지는 중. "
         + ("음성·영상이나 예측 모델 인상은 반영하지 않는다. " if model_info == "full" else "음성·영상은 반영하지 않는다. ") +
-        "coaching_feedback는 좋았던 점을 짚고 답변을 어떻게 재구성하거나 구체화할지 "
-        "자연스럽게 이어 쓴 한 문단이다(제목을 붙여 나열하지 않는다). relevance는 질문에 직접 답했는지(적절/부분적/부적절, 대본이 비면 평가불가), "
+        "피드백의 중심은 답변 내용이다. coaching_feedback는 3~5문장의 한 문단으로(제목을 붙여 나열하지 않는다) 다음을 자연스럽게 담는다: "
+        "① 대본에서 잘한 부분을 짧게 인용해(작은따옴표, 영어 원문) 왜 좋은지, "
+        "② 질문이 요구한 것과 비교해 빠진 요소(예: 구체적 상황, 본인이 한 행동, 결과·수치, 배운 점, 질문과의 연결) 중 가장 중요한 하나, "
+        "③ 그것을 어떻게 보완할지 구체적인 방법과 영어 문장 틀 하나(예: 'In that project, I [구체적 행동], which [결과].'). "
+        "문장 틀의 대괄호는 지원자가 채울 자리로 두고, 대본에 없는 경험·수치·이름을 지어내 채우지 않는다. "
+        "strength와 improvement는 coaching_feedback의 핵심을 각각 40자 이내 한 줄로 요약한다. relevance는 질문에 직접 답했는지(적절/부분적/부적절, 대본이 비면 평가불가), "
         "specificity는 구체적 사례나 근거가 있는지, accuracy.status는 사실을 확인할 자료가 제공되지 않으므로 항상 unverified로 둔다(대본이 그럴듯해도 supported나 contradicted로 판단하지 않는다). "
         "대본이 있으면 짧거나 '질문을 이해하지 못했다'는 내용이어도 status=evaluated로 그 내용을 평가한다. "
         "인식된 대본이 없을 때만 status=insufficient_data, content_band=null, strength/improvement=null, relevance.rating=평가불가, accuracy.status=unverified로 쓰고, "
         "'답변하지 않았다'가 아니라 '인식된 대본이 없어 내용 평가를 유보한다'고 쓴다.",
         "3. 음성·영상은 답변 전체를 함께 검토해 delivery_feedback 하나로 쓴다. 좋은 점(strengths)과 개선점(improvements)은 각각 0~2개. "
+        "delivery_feedback는 측정된 사실만 짧게 쓰는 보조 피드백이다. summary는 측정 사실 1~2문장으로 쓰고, 내용 평가를 반복하지 않는다. "
+        "영상(modality=video) 항목은 [구간별 측정 관찰]에 시선 이탈이나 얼굴 미검출이 있을 때만, 그 사실(어느 답변, 몇 초)로 개선점에 쓴다. "
+        "영상에 대한 좋은 점은 쓰지 않는다(영상을 보지 못해 확인할 수 없다). "
         "scope는 관련 답변이 1개면 single_answer, 2개 이상이면 multiple_answers이고, 여러 답변의 경향이라고 쓸 때는 그 답변들에 실제 관찰이 있어야 한다. "
         "개선점에는 suggestion(구체적인 개선 방법)을 쓴다. "
         "좋은 점은 [좋은 점 장면 후보]에 적힌 측정값이 일반적인 말하기 기준(말 속도 분당 100~180단어, 2초 이상 멈춤 없음)을 충족한 사실로만, 값을 들어 쓴다. "
         "음량, 음높이, 목소리·발성, 시선·정면 응시, 표정, 눈 깜빡임은 좋은 점의 근거로도 쓰지 않는다. "
         "군더더기 말이 없다는 것도 좋은 점으로 쓰지 않는다(음성 인식이 um, uh 같은 말을 빠뜨릴 수 있다). 근거가 없으면 strengths는 빈 배열로 둔다.",
-        "4. overall_band(세션 전체 상/중/하)는 평가된 답변(status=evaluated)의 content_band 개수로만 정한다: "
-        "상이 절반 이상이고 하가 없으면 상, 하가 절반 이상이면 하, 나머지는 중. 음성·영상은 등급에 넣지 않고 delivery_feedback에서만 다룬다. "
-        "band_reason에는 개수(예: 상 2, 중 3, 하 0)와 가장 크게 작용한 답변을 쓴다. "
+        "4. overall_band(세션 전체 상/중/하)는 평가된 답변(status=evaluated)의 content_band 평균 점수로만 정한다: "
+        "상=3점, 중=2점, 하=1점으로 평균을 내서 2.5 이상이면 상, 1.5 이하면 하, 나머지는 중. 음성·영상은 등급에 넣지 않고 delivery_feedback에서만 다룬다. "
+        "band_reason에는 등급별 개수와 평균(예: 상 2, 중 3, 하 0 → 평균 2.4)과 가장 크게 작용한 답변을 쓴다. "
         "status: 모든 답변이 evaluated면 ready, 일부가 insufficient_data면 partial, 전부면 insufficient_data(overall_band=null). "
         "partial이면 평가된 답변만 근거로 판단하고 band_reason에 평가에서 뺀 답변을 밝힌다. insufficient_data 답변을 '답하지 못한 답변'으로 세지 않는다. 짧은 답변, 한 번의 시선 이탈, 목소리 특성 하나만으로 하를 주지 않는다. "
         + ("예측 모델의 인상을 등급으로 옮기지 않는다." if model_info == "full" else ""),
@@ -163,7 +172,7 @@ def build_session_prompt(result, questions=None, reference=None, model_info="ful
         "7. 측정값 해석 기준 (면접 평가 데이터에서 평가자 판단과의 관계를 답변 길이 영향을 빼고 분석한 결과): "
         "(a) 어떤 측정값도 같은 사람의 답변끼리는 평가와 관계가 없었다. 측정값으로 답변 사이의 우열을 판단하지 않는다. "
         "(b) 평가와 관계가 없어 좋고 나쁨의 근거로 쓰지 않는 값: 침묵 비율, 시선 이탈·흔들림, 머리 움직임, 고개 기울기, 얼굴 인식 비율, 어휘 다양성, 답변 길이. "
-        "시선은 면접 태도에 대한 일반적인 조언으로만 쓴다. "
+        "시선 이탈이 감지된 구간이 있을 때만 그 사실을 쓰고, 조언은 '카메라 렌즈를 보며 말하기' 정도로 한다. "
         "(c) 사람 단위로 약한 경향은 있지만 목소리·습관 같은 개인차와 마이크·조명 같은 녹화 환경 영향이 커서 좋고 나쁨을 단정하지 않는 값: "
         "평균 음량, 음량 변동, 음높이, 눈 깜빡임, 입 모양 변화. 단독 근거로 쓰지 않고, 바꾸라고 조언하지 않는다(소리가 너무 작아 들리지 않는 등 명백한 경우만 예외). "
         "(d) 말 속도, 긴 멈춤, 군더더기 말은 평가자 데이터의 근거가 아니라 일반적인 말하기 기준으로 [구간별 측정 관찰]에 걸린 경우에만 지적한다. "
@@ -209,15 +218,18 @@ def band_from_checks(checks):
     return "상" if checks["specific_evidence"] and checks["clear_structure"] else "중"
 
 
+BAND_POINTS = {"상": 3, "중": 2, "하": 1}
+SESSION_HIGH, SESSION_LOW = 2.5, 1.5  # 상·중, 중·하의 중간값. val 응답 150개에서 LLM의 세션 판단과 91% 일치
+
+
 def session_band_from_answers(answer_feedback):
-    """규칙 4: 평가된 답변의 content_band 개수 -> 세션 등급 (평가된 답변이 없으면 None)."""
-    bands = [a.get("content_band") for a in answer_feedback or [] if isinstance(a, dict) and a.get("status") == "evaluated"]
-    bands = [b for b in bands if b in BAND_ORDER]
-    if not bands:
+    """규칙 4: 평가된 답변의 content_band 평균 점수(상 3, 중 2, 하 1) -> 세션 등급 (평가된 답변이 없으면 None)."""
+    points = [BAND_POINTS[a["content_band"]] for a in answer_feedback or []
+              if isinstance(a, dict) and a.get("status") == "evaluated" and a.get("content_band") in BAND_POINTS]
+    if not points:
         return None
-    if bands.count("상") * 2 >= len(bands) and "하" not in bands:
-        return "상"
-    return "하" if bands.count("하") * 2 >= len(bands) else "중"
+    mean = sum(points) / len(points)
+    return "상" if mean >= SESSION_HIGH else ("하" if mean <= SESSION_LOW else "중")
 
 
 def _norm(text):

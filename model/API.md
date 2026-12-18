@@ -149,10 +149,12 @@ result = client.predict(files, json.dumps(texts), json.dumps(questions), True,
 ```
 
 - 등급 규칙(v6): 질문마다 `checks`(answers_question, specific_evidence, clear_structure: true/false)를 먼저 쓰고 `content_band`는 이것으로 정한다
-  (모두 true면 상, answers_question이 false면 하, 나머지 중). `overall_band`는 평가된 답변의 `content_band` 개수로 정한다(상이 절반 이상이고 하가 없으면 상,
-  하가 절반 이상이면 하, 나머지 중). 음성·영상은 등급에 넣지 않는다. 서버는 `session_prompt.band_from_checks`, `session_band_from_answers`로 다시 계산해 확인할 수 있다.
+  (모두 true면 상, answers_question이 false면 하, 나머지 중). `overall_band`는 평가된 답변의 `content_band` 평균 점수로 정한다(상 3, 중 2, 하 1점, 평균 2.5 이상 상,
+  1.5 이하 하, 나머지 중. v4 응답 150개에서 LLM의 세션 판단과 91% 일치). 음성·영상은 등급에 넣지 않는다. 서버는 `session_prompt.band_from_checks`, `session_band_from_answers`로 다시 계산해 확인할 수 있다.
 - 음성 인식 오류 처리(v7): `low_asr_confidence` 구간이나 인식 오류로 보이는 문장은 문법을 고치지 않고, 음성·영상 개선점에 "음성 인식이 잘 되지 않은 구간"으로 쓴다.
   원인(발음, 작은 목소리, 빠른 속도, 마이크·소음)을 단정하지 않고 "발음이 나쁘다"고 쓰지 않는다.
+- 영상과 내용(v8): LLM은 영상을 보지 못하므로 자세·태도·표정을 평가하지 않고, 영상 항목은 감지된 시선 이탈·얼굴 미검출만 개선점으로 쓴다.
+  피드백의 중심은 내용이며 `coaching_feedback`는 대본 인용 → 빠진 요소 → 보완 방법과 영어 문장 틀(대괄호 빈칸) 순서로 쓴다.
 - `language_feedback`(v5): 대본에서 명확한 문법 오류, 어색한 단어, 면접에 더 알맞은 표현을 최대 5개 고른다. 등급에는 반영하지 않는다.
   대본은 Whisper 결과라 인식 오류일 수 있는 부분과 발음은 지적하지 않게 했다. 서버는 `session_prompt.check_language_feedback(feedback, analyze_result)`로
   `original`이 실제 대본에 있는 교정만 남기고(지어낸 교정은 `dropped`) 구간 시간(`start`, `end`, `play_start`)을 붙인다.
